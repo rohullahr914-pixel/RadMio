@@ -51,7 +51,21 @@ Design references informed interaction hierarchy and navigation, not copied asse
 
 SQLite makes the local demo runnable without infrastructure. Prisma persists users, tenants, sessions and indexed tenant-scoped records. Individual domain payloads are stored as serialized metadata in a generic Record model for this MVP.
 
-For PostgreSQL, change `provider = "sqlite"` to `provider = "postgresql"` in `prisma/schema.prisma`, set DATABASE_URL to a PostgreSQL connection string, run `npx prisma migrate dev --name init` in development, and use `prisma migrate deploy` in deployment. SQLite data is not automatically transferred. A ready PostgreSQL schema is included at `prisma/schema.postgres.prisma`; copy it over schema.prisma before generating. PostgreSQL requires an external running database and has not been tested here. Do not deploy SQLite on an ephemeral or shared network filesystem.
+Build, development and setup commands select the Prisma schema from DATABASE_URL automatically: local file URLs use SQLite, PostgreSQL URLs use schema.postgres.prisma. Vercel builds fail with an actionable message if a persistent PostgreSQL URL is missing or a local SQLite file is configured. Rebuild when switching database providers.
+
+### Hosted setup and signup repair
+
+The connected Vercel production project uses the existing Supabase project with a private radmio schema and a dedicated application login. Its runtime role has schema usage and table CRUD, not schema administration. Database and Groq credentials are stored as encrypted Vercel environment variables and are absent from Git. The Supabase CA certificate is public, included with server functions, and used with strict TLS verification.
+
+For a new hosted installation, run prisma/bootstrap.postgres.sql once as an administrator on an empty database, create a restricted runtime role, grant it schema usage and CRUD for these tables, then configure DATABASE_URL with schema=radmio and your pooler settings. Do not run the bootstrap twice or against an existing schema. For general schema development with an administrative connection, npm run db:setup selects the matching schema automatically. Local SQLite data is not automatically copied to Postgres.
+
+The original hosted signup failed because no DATABASE_URL was configured on Vercel. Its generic error handler hid that infrastructure error. Signup now validates email/password/company, reports duplicate accounts with 409, incorrect login with 401, invalid fields with 400, and storage outages with 503. Account, workspace and session creation is atomic. A visible helper explains the 12-character minimum; login and registration use appropriate browser autocomplete.
+
+### Google Tag Manager
+
+Container **GTM-NQ54F525** is initialized once per page through Next.js Script after hydration, including the supplied gtag initialization and the GTM start event before the asynchronous loader. A noscript iframe is included. Source is in lib/analytics.ts and app/layout.tsx. The app adds no account fields, passwords, inquiry content or secrets to the data layer. Tags configured in the container are managed separately in Google Tag Manager; no claim is made about analytics conversions or reporting configuration.
+
+References: [Google data layer installation](https://developers.google.com/tag-platform/tag-manager/datalayer), [Supabase Prisma setup](https://supabase.com/docs/guides/database/prisma), [Supabase TLS](https://supabase.com/docs/guides/platform/ssl-enforcement). Public CA download: https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt .
 
 ## Verification
 

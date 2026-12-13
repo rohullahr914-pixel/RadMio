@@ -24,5 +24,7 @@ test('workflow, tenant isolation, approval, task and origin controls',{skip:!bas
  const login=await request('/api/auth',{action:'login',email,password});assert.equal(login.r.status,200);
  const ownerCookie=login.r.headers.get('set-cookie')!.split(';')[0];
  assert.equal((await request('/api/workspace',undefined,ownerCookie)).json.tenant.name,'Isolated Co');
- assert.equal((await request('/api/auth',{action:'login',email,password:'wrong-password'})).r.status,400);
+ assert.equal((await request('/api/auth',{action:'login',email,password:'wrong-password'})).r.status,401);
+ const duplicate=await request('/api/auth',{action:'register',email:email.toUpperCase(),password,company:'Duplicate'});assert.equal(duplicate.r.status,409);assert.equal(duplicate.json.code,'EMAIL_EXISTS');
+ const short=await request('/api/auth',{action:'register',email:`short-${Date.now()}@example.test`,password:'short'});assert.equal(short.r.status,400);assert.match(short.json.error,/at least 12/);
 });
