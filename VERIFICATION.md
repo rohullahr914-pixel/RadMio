@@ -1,4 +1,15 @@
-# Verification — December 10, 2026
+# RADMIO verification
+
+## v0.2 beta checks
+
+- Production build and TypeScript checks passed. The production-style build was exercised with a PostgreSQL URL that targets no running database.
+- Ten tests passed against a production build using an isolated SQLite database. Coverage included duplicate email and workspace isolation, invitations and RBAC, queue deduplication, retries after a provider 429, citations, lead stage changes, edit/approval and blocked demo delivery.
+- Gmail's OAuth exchange, inbox import and threaded send were exercised with controlled provider responses. The tests asserted refresh-token encryption, import deduplication, failure before approval and exactly one outbound request when approved sends race. No real Gmail mailbox was connected.
+- Semantic lookup was verified against controlled embeddings. A separate live Groq test used a synthetic inquiry and knowledge entry and verified an answer grounded in that entry.
+- Browser smoke test on a 390 px screen covered PDF and DOCX upload, workflow execution, draft editing and approval, and no horizontal overflow on CRM, analytics, integrations and settings. CSV was covered by the HTTP integration test.
+- The additive PostgreSQL script ran against a disposable PostgreSQL engine seeded with v0.1 rows. Existing users and records remained and generated demo accounts were classified correctly.
+- Dependency audit still reports the four Prisma toolchain advisories carried over from v0.1. This release has not undergone an independent security audit.
+- The production Vercel project has database and draft provider settings. Google OAuth, the mailbox token key, the embeddings provider and the worker schedule require staging configuration and real-provider acceptance tests. The production schema and deployment were not modified in this update.
 
 - `npm run build`: PASS (Next.js 16.5.1, TypeScript).
 - Prisma client generation and SQLite schema push: PASS.

@@ -10,6 +10,9 @@ model Tenant {
   name String
   users User[]
   records Record[]
+  mode String @default("live")
+  jobs Job[]
+  mailbox Mailbox?
 }
 model User {
   id String @id @default(cuid())
@@ -18,6 +21,7 @@ model User {
   tenantId String
   tenant Tenant @relation(fields: [tenantId], references: [id])
   sessions Session[]
+  role String @default("owner")
 }
 model Session {
   id String @id
@@ -36,4 +40,36 @@ model Record {
   meta String @default("{}")
   createdAt DateTime @default(now())
   @@index([tenantId, kind])
+}
+
+model Job {
+  id String @id @default(cuid())
+  tenantId String
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  key String
+  kind String
+  payload String
+  status String @default("queued")
+  attempts Int @default(0)
+  dueAt DateTime @default(now())
+  lease String?
+  error String?
+  createdAt DateTime @default(now())
+  @@unique([tenantId, key])
+  @@index([status, dueAt])
+  @@index([tenantId, createdAt])
+}
+model Mailbox {
+  tenantId String @id
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  email String @unique
+  encryptedToken String
+  pageToken String?
+  connectedAt DateTime @default(now())
+}
+model RateBucket {
+  id String @id
+  count Int @default(1)
+  expiresAt DateTime
+  @@index([expiresAt])
 }

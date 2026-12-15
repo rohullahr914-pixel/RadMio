@@ -1,5 +1,7 @@
 # RADMIO
 
+For v0.2 workflows, Gmail setup, the additive PostgreSQL migration, and Vercel release steps, see [the beta guide](BETA.md). The notes below describe the original MVP where they differ.
+
 **Your AI team. Real results.** A product by **Radman Labs**.
 
 Working English B2B AI workforce MVP built with Next.js App Router, React, TypeScript, Tailwind CSS and Prisma. Includes responsive light/dark UI, authentication, tenant-scoped persistence, Support/Sales/Operations workflow, command center, inbox, CRM, knowledge base, tasks, approvals, audit logs, analytics and integration status.
