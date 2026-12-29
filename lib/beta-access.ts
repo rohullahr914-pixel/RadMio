@@ -1,3 +1,4 @@
+import {sessionId} from './security'
 import { createHash } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { db } from './db';
@@ -9,7 +10,7 @@ export class RequestError extends Error {
 export async function actor(req: NextRequest) {
   const id = req.cookies.get('radmio')?.value;
   const session = id && await db.session.findFirst({
-    where: { id, expiresAt: { gt: new Date() } },
+    where:{id:sessionId(id),expiresAt: { gt: new Date() } },
     include: { user: { include: { tenant: true } } },
   });
   if (!session) throw new RequestError('Sign in required.', 401);

@@ -1,3 +1,4 @@
+import {sessionId} from '../../../lib/security'
 import {triggerEvent} from '../../../lib/automation';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '../../../lib/db';
@@ -10,7 +11,7 @@ export async function GET(req:NextRequest) {
  const [tenant,records]=await Promise.all([db.tenant.findUnique({where:{id:s.user.tenantId},select:{name:true,mode:true}}),db.record.findMany({where:{tenantId:s.user.tenantId,kind:{in:['document','knowledge','audit','approval','lead','inquiry','task']}},orderBy:{createdAt:'desc'},take:1000})]);
  return NextResponse.json({tenant,records,role:s.user.role,provider:tenant?.mode==='demo'?'Demo · deterministic':aiConfig().key?`${aiConfig().name} · live AI`:'AI not configured',model:aiConfig().model,aiConfigured:tenant?.mode==='live'&&!!aiConfig().key,demo:process.env.DEMO_MODE==='true'},{headers:{'Cache-Control':'no-store'}});
 }
-async function session(req:NextRequest){const id=req.cookies.get('radmio')?.value;if(!id)return null;return db.session.findFirst({where:{id,expiresAt:{gt:new Date()}},include:{user:true}});}
+async function session(req:NextRequest){const id=req.cookies.get('radmio')?.value;if(!id)return null;return db.session.findFirst({where:{id:sessionId(id),expiresAt:{gt:new Date()}},include:{user:true}});}
 const input=z.object({action:z.enum(['inquiry','knowledge','task','approve','reject','complete']),title:z.string().max(150).optional(),body:z.string().max(6000).optional(),email:z.email().optional(),id:z.string().optional()});
 export async function POST(req:NextRequest) {
  try {
