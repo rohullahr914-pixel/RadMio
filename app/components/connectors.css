@@ -1,0 +1,35 @@
+.cn-market { margin: 0 0 24px; min-width: 0; overflow-wrap: anywhere; }
+.cn-market h2, .cn-market h3 { margin: 0; }
+.cn-market p { font-size: 13px; margin: 10px 0; }
+.cn-row, .cn-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cn-row { justify-content: space-between; }
+.cn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(236px,100%), 1fr)); gap: 14px; margin: 18px 0; }
+.cn-card { display: flex; flex-direction: column; justify-content: start; align-items: stretch; padding: 20px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 14px; text-align: left; }
+.cn-card:hover, .cn-card[aria-expanded=true] { border-color: #967ee7; box-shadow: 0 3px 18px #8871d514; }
+.cn-card[aria-expanded=true] { background: linear-gradient(145deg, #9271d915, transparent), var(--panel); }
+.cn-card span { display: flex; align-items: center; gap: 10px; }
+.cn-card svg { color: #8867dc; flex-shrink: 0; }
+.cn-card svg:last-child { margin-left: auto; }
+.cn-card small { font-size: 12px; margin-bottom: 5px; }
+.cn-card b, .cn-action b { font-size: 11px; color: #6d4ec3; padding: 5px 9px; border-radius: 6px; background: #8960e710; }
+.cn-card b { align-self: flex-start; margin-top: auto; }
+.dark .cn-card b, .dark .cn-action b { color: #c5affe; }
+.cn-time { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
+.cn-time label { margin: 0; min-width: 0; }
+.cn-time label:first-child { flex: 1 1 220px; }
+.cn-market .panel { min-width: 0; }
+.cn-market .panel svg { display: inline; vertical-align: middle; }
+.cn-market .cn-editor form { max-width: 650px; }
+.cn-market .cn-review p button { padding: 0; color: inherit; text-decoration: underline; background: none; }
+.cn-disconnect, .cn-action { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 16px; }
+.cn-disconnect button { margin: 0 6px 4px 0; }
+.cn-market .cn-message { white-space: pre-wrap; color: var(--text); background: var(--bg); border-radius: 8px; padding: 14px; }
+@media (prefers-reduced-motion:no-preference) {
+  .cn-card { transition: box-shadow .2s, transform .2s, border-color .2s; }
+  .cn-card:hover { transform: translateY(-2px); }
+}
+@media (max-width: 600px) {
+  .cn-market .panel { padding: 16px; }
+  .cn-market button { min-height: 44px; }
+  .cn-market .cn-review p button { min-height: 0; }
+}

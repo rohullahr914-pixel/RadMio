@@ -1,3 +1,4 @@
+import {triggerEvent} from './automation';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { simpleParser } from 'mailparser';
@@ -97,7 +98,7 @@ export async function runNext(tenantId?: string) {
     if(job.attempts>=4)throw new RequestError('Retry budget exhausted.');
     const start=Date.now();
     const {result,sources,provider,tokens,cost}=await coordinate(workspace,input,job.tenant.mode==='demo');
-    const cited=sources.filter(s=>result.citations.includes(s.id)).map(({body,...source})=>source);
+    const cited=sources.filter(s=>result.citations.includes(s.id)).map(({body:_body,...source})=>source);
     await db.$transaction(async tx=>{
       const completed=await tx.job.updateMany({where:{id:job.id,tenantId:workspace,lease,status:'running'},data:{status:'completed',lease:null,error:null}});
       if(!completed.count)return;
@@ -109,6 +110,7 @@ export async function runNext(tenantId?: string) {
         const id=`lead-${createHash('sha256').update(JSON.stringify([workspace,input.email])).digest('hex')}`;
         await tx.record.upsert({where:{id},update:{meta:leadMeta},create:{id,tenantId:workspace,kind:'lead',title:input.email,body:input.body,status:'new',meta:leadMeta}});
       }
+      await triggerEvent(tx,workspace,'inquiry',inquiry.id,input.email);
       await tx.record.createMany({data:[
         {tenantId:workspace,kind:'task',title:`Follow up with ${input.email}`,body:result.followUp,status:'open',meta:JSON.stringify({inquiryId:inquiry.id,dueAt:new Date(Date.now()+result.dueHours*3600000)})},
         {tenantId:workspace,kind:'approval',title:`Response to ${input.email}`,body:result.reply,status:'pending',meta:JSON.stringify({inquiryId:inquiry.id,jobId:job.id,provider,sources:cited,edited:false,delivery:input.threadId?'gmail':'simulation'})},

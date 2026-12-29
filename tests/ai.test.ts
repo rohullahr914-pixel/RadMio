@@ -8,7 +8,7 @@ test('Groq configuration, server request, and sanitized failures',async()=>{
  assert.equal(aiConfig().name,'Groq');
  const response=await draftResponse('Growth pricing?', [{title:'Plans',body:'$299 per month.'}],(async(url,init)=>{
  assert.equal(url,'https://api.groq.com/openai/v1/chat/completions');
- assert.equal((init?.headers as Record<string,string>).Authorization,'Bearer test-secret');
+ assert.equal((init!.headers as Record<string,string>).Authorization,'Bearer test-secret');
  const payload=JSON.parse(init!.body as string);assert.match(payload.messages[1].content,/299/);assert.equal(payload.temperature,0.1);
  return Response.json({choices:[{message:{content:'The Growth plan is $299 per month.'}}]});
  }) as typeof fetch);

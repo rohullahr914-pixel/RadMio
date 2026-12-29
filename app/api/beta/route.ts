@@ -4,7 +4,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { db } from '../../../lib/db';
 import { actor, failure, limit, metadata, requireRole, RequestError } from '../../../lib/beta-access';
 import { gmailConfigured } from '../../../lib/beta-gmail';
-import { addDocument, extract, retrieve } from '../../../lib/beta-knowledge';
+import { addDocument, extract, retrieve, restrictedSearch, pgvectorEnabled } from '../../../lib/beta-knowledge';
+import { siteHosts } from '../../../lib/knowledge-web';
 import { enqueue, runNext, sendApproved, stages, syncMailbox } from '../../../lib/beta-workflow';
 import { sameOrigin } from '../../../lib/security';
 import { aiConfig } from '../../../lib/ai';
@@ -23,7 +24,15 @@ export async function GET(req: NextRequest) {
       db.mailbox.findUnique({where:{tenantId},select:{email:true,connectedAt:true}}),
       user.role==='owner'?db.user.findMany({where:{tenantId},select:{id:true,email:true,role:true}}):[],
     ]);
-    return Response.json({jobs,mailbox,members,role:user.role,mode:user.tenant.mode,gmailConfigured:gmailConfigured(),semantic:!!process.env.EMBEDDING_API_KEY,aiConfigured:!!aiConfig().key}, {headers:{'Cache-Control':'no-store'}});
+    const manager = ['owner', 'admin'].includes(user.role);
+    const documents = req.nextUrl.searchParams.get('knowledge') === '1' ? await db.record.findMany({
+      where: { tenantId, kind: { in: manager ? ['document', 'restrictedDocument'] : ['document'] } },
+      select: { id: true, title: true, kind: true, body: true, status: true, meta: true, createdAt: true },
+      orderBy: { createdAt: 'desc' }, take: 200,
+    }) : undefined;
+    return Response.json({jobs,mailbox,members,documents,sites:manager && !!siteHosts().length,
+      pgvector:pgvectorEnabled(),role:user.role,mode:user.tenant.mode,gmailConfigured:gmailConfigured(),
+      semantic:!!process.env.EMBEDDING_API_KEY,aiConfigured:!!aiConfig().key}, {headers:{'Cache-Control':'no-store'}});
   } catch(error){return failure(error);}
 }
 
@@ -34,7 +43,12 @@ export async function POST(req: NextRequest) {
     await limit(`beta:${user.id}`,30);
     if(req.headers.get('content-type')?.startsWith('multipart/form-data')){
       requireRole(user.role,'owner','admin','agent');
-      const file=(await req.formData()).get('file');
+      if (Number(req.headers.get('content-length')) > 4_400_000) throw new RequestError('Upload a file of up to 4 MB.', 413);
+      const form = await req.formData();
+      const scope = form.get('scope') ?? 'workspace';
+      if (scope !== 'workspace' && scope !== 'restricted') throw new RequestError('Invalid document access.');
+      if (scope === 'restricted') requireRole(user.role, 'owner', 'admin');
+      const file=form.get('file');
       if(!(file instanceof File))throw new RequestError('File required.');
       await limit(`document:${tenantId}`,10,3600);
       let body: string;
@@ -43,7 +57,9 @@ export async function POST(req: NextRequest) {
         console.warn('RADMIO document parser rejected upload',error instanceof Error?error.name:'UnknownError');
         throw new RequestError('The document could not be parsed.');
       }
-      const document=await addDocument(tenantId,file.name.slice(0,150),body,live);
+      const document=await addDocument(tenantId,file.name.slice(0,150).toWellFormed(),body,live,{
+        restricted: scope === 'restricted', userId:user.id,
+      });
       return Response.json({ok:true,id:document.id});
     }
     const parsed=action.safeParse(await req.json().catch(()=>null));
@@ -52,7 +68,11 @@ export async function POST(req: NextRequest) {
     requireRole(user.role,'owner','admin','agent','reviewer');
     if(b.action==='search'){
       if(!b.body)throw new RequestError('Enter a query.');
-      return Response.json({sources:await retrieve(tenantId,b.body.slice(0,1500),live)});
+      if (b.value && !['restricted','workspace'].includes(b.value)) throw new RequestError('Invalid search scope.');
+      await limit(`document-search:${tenantId}`, 60);
+      const sources = b.value === 'restricted' ? await restrictedSearch(user, b.body, live)
+        : await retrieve(tenantId, b.body, live);
+      return Response.json({ sources }, { headers: { 'Cache-Control': 'no-store' } });
     }
     if(b.action==='invite'){
       requireRole(user.role,'owner','admin');

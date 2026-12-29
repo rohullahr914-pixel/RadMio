@@ -13,6 +13,10 @@ model Tenant {
   mode String @default("live")
   jobs Job[]
   mailbox Mailbox?
+  profiles AgentProfile[]
+  turns Turn[]
+  memories Memory[]
+  automations Automation[]
 }
 model User {
   id String @id @default(cuid())
@@ -73,3 +77,55 @@ model RateBucket {
   expiresAt DateTime
   @@index([expiresAt])
 }
+
+model AgentProfile {
+  tenantId String
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  agent String
+  voiceId String
+  avatar String
+  @@id([tenantId, agent])
+}
+model Turn {
+  id String @id @default(cuid())
+  tenantId String
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  userId String
+  requestId String
+  agent String
+  channel String
+  question String
+  answer String
+  detail String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  @@unique([tenantId,userId,requestId])
+  @@index([tenantId, userId, agent, createdAt])
+  @@index([expiresAt])
+}
+model Memory {
+  id String @id @default(cuid())
+  tenantId String
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  customer String?
+  note String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  @@index([tenantId,customer])
+  @@index([expiresAt])
+}
+model Automation {
+  id String @id @default(cuid())
+  tenantId String
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  name String
+  trigger String
+  recipe String
+  brief String
+  active Boolean @default(true)
+  nextAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([active,nextAt])
+  @@index([tenantId,trigger])
+}
+

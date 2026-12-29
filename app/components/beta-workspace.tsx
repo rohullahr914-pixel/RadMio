@@ -1,20 +1,22 @@
 'use client';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ProviderConnection, type WorkspaceRecord } from './workspace-ui';
+import { FileText, Globe, LockKeyhole, Trash2 } from 'lucide-react';
 
 const stages=['new','qualified','proposal','won','lost'];
 type Job={id:string;status:string;attempts:number;error?:string;dueAt:string};
-type Source={id:string;title:string;body?:string;section?:number};
+type Source={id:string;title:string;body?:string;section?:number;sourceUrl?:string};
 type Member={id:string;email:string;role:string};
-type State={jobs:Job[];mailbox:{email:string}|null;role:string;mode:string;gmailConfigured:boolean;semantic:boolean;aiConfigured:boolean;members:Member[]};
+type State={jobs:Job[];mailbox:{email:string}|null;role:string;mode:string;gmailConfigured:boolean;semantic:boolean;aiConfigured:boolean;members:Member[];documents?:WorkspaceRecord[];sites:boolean;pgvector:boolean};
 type Meta={score?:number;intent?:string;sources?:Source[];delivery?:string;edited?:boolean;inquiryId?:string;cost?:number|null;tokens?:number;elapsedMs?:number};
 const meta=(r:WorkspaceRecord)=>JSON.parse(r.meta) as Meta;
 export const betaViews=['Command Center','CRM','Knowledge Base','Approvals','Analytics','Integrations','Settings'];
 
 export function BetaWorkspace({view,records,reload,navigate}:{view:string;records:WorkspaceRecord[];reload:()=>Promise<void>;navigate:(view:string)=>void}){
   const [state,setState]=useState<State>(),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState(''),[matches,setMatches]=useState<Source[]>([]),[invite,setInvite]=useState(''),[selected,setSelected]=useState<string>();
+  const [citation, setCitation] = useState<Source>();
   async function refresh(){
-    const response=await fetch('/api/beta',{cache:'no-store'});
+    const response=await fetch(view==='Knowledge Base'?'/api/beta?knowledge=1':'/api/beta',{cache:'no-store'});
     if(!response.ok)throw new Error('Could not load workspace controls.');
     setState(await response.json());
   }
@@ -39,6 +41,23 @@ export function BetaWorkspace({view,records,reload,navigate}:{view:string;record
   const agent=!!state&&['owner','admin','agent'].includes(state.role);
   const admin=!!state&&['owner','admin'].includes(state.role);
   const live=state?.mode==='live';
+  const access = (label:string, defaultValue='workspace') => admin && <label>{label}
+    <select name="scope" defaultValue={defaultValue} onChange={()=>setMatches([])}>
+      <option value="workspace">Workspace and agents</option>
+      <option value="restricted">Owners and admins only</option>
+    </select>
+  </label>;
+  function manageDocument(id:string, scope:'workspace'|'restricted'|'delete'){
+    const remove = scope==='delete';
+    const question = remove?'Remove this document and all of its excerpts?':
+      scope==='restricted'?'Limit this document to owners and admins?':'Share this document with everyone in the workspace and allow agents to quote it?';
+    if(!window.confirm(question+' This does not change previous drafts or history.')) return;
+    void perform(async()=>{
+      await request({action:remove?'delete':'access',id,scope},'/api/knowledge');
+      setMatches([]);
+      setNotice(remove?'Document removed.':'Document access updated.');
+    });
+  }
   const leads=byKind('lead'), lead=leads.find(r=>r.id===selected);
   const approvals=byKind('approval'), reviewed=approvals.filter(r=>['approved','rejected','sent','sending','send unconfirmed'].includes(r.status));
   const approved=reviewed.filter(r=>r.status!=='rejected');
@@ -69,10 +88,72 @@ export function BetaWorkspace({view,records,reload,navigate}:{view:string;record
       {live&&admin&&<ProviderConnection configured={state?.aiConfigured??false}/>}
     </section>}
     {view==='Knowledge Base'&&<>
-      <div className="bottom-grid"><section className="panel"><h2>Upload knowledge</h2><p>PDF, DOCX or CSV, up to 4 MB. {live&&state?.semantic?'Semantic indexing enabled.':'Keyword search available.'}</p>
-        <form onSubmit={form(async data=>{await request(data);setNotice('Document indexed.');})}><label>File<input required type="file" name="file" accept=".pdf,.docx,.csv"/></label><button className="primary" disabled={busy||!agent}>Upload and index</button></form></section>
-      <section className="panel"><h2>Search knowledge</h2><form onSubmit={form(async data=>{const result=await request({action:'search',body:data.get('query')});setMatches(result.sources);setNotice(result.sources.length?'Sources found.':'No matching sources.');})}><label>Question<input name="query" required maxLength={1500}/></label><button className="secondary" disabled={busy}>Search</button></form>{matches.map(s=><div className="beta-row" key={s.id}><div><b>{s.title}{s.section&&` · excerpt ${s.section}`}</b><p>{s.body}</p></div></div>)}</section></div>
-      {byKind('document').map(r=><article className="panel" key={r.id}><h3>{r.title}</h3><p>{r.body}</p></article>)}
+      <div className="bottom-grid">
+        <section className="panel">
+          <h2>Upload knowledge</h2>
+          <p>PDF, DOCX, TXT or CSV up to 4 MB. The first 64,000 characters are indexed.</p>
+          {agent?<form onSubmit={form(async data=>{await request(data);setNotice('Document indexed.');})}>
+            <label>File<input required type="file" name="file" accept=".pdf,.docx,.txt,.csv"/></label>
+            {access('Document access')}
+            <button className="primary" disabled={busy}>Upload and index</button>
+          </form>:<p>Ask an agent or admin to add sources.</p>}
+          {admin&&<details style={{marginTop:20}}>
+            <summary>Import a website</summary>
+            {!live?<p>Website imports are available in live workspaces.</p>:!state?.sites?
+              <p>Set KNOWLEDGE_HOSTS on the server to allow trusted sites.</p>:
+              <form onSubmit={form(async data=>{
+                await request({action:'website',...Object.fromEntries(data)},'/api/knowledge');
+                setNotice('Website snapshot indexed.');
+              })}>
+                <p>Import a single public page. Use its direct address without a query string.</p>
+                <label>Page URL<input required name="url" type="url" maxLength={1500} placeholder="https://docs.example.com/faq"/></label>
+                {access('Page access','restricted')}
+                <button className="secondary" disabled={busy}>Import page</button>
+              </form>}
+          </details>}
+        </section>
+        <section className="panel">
+          <h2>Search knowledge</h2>
+          <p>{live&&state?.semantic?`Hybrid search · ${state.pgvector?'pgvector':'local cosine'} and keywords`:'Keyword search · ranked by relevance'}</p>
+          {live&&state?.semantic&&<small>Queries and imported excerpts go to the configured embedding provider, including restricted content.</small>}
+          <form onSubmit={form(async data=>{
+            setMatches([]);
+            const result=await request({action:'search',body:data.get('query'),value:data.get('scope')||'workspace'});
+            setMatches(result.sources);
+            setNotice(result.sources.length?'Sources found.':'No matching sources.');
+          })}>
+            <label>Question<input name="query" required maxLength={1500}/></label>
+            {access('Search in')}
+            <button className="secondary" disabled={busy}>Search</button>
+          </form>
+          {matches.map(s=><div className="beta-row" key={s.id}><div>
+            <b>{s.title}{s.section&&` · excerpt ${s.section}`}</b>
+            {s.sourceUrl&&<small>{s.sourceUrl}</small>}
+            <p>{s.body}</p>
+          </div></div>)}
+        </section>
+      </div>
+      {!!state?.documents?.length&&<section className="panel">
+        <h2>Indexed documents</h2>
+        <p>Only workspace documents can appear in agent answers and shared drafts.</p>
+        {state.documents.map(r=>{
+          const info = JSON.parse(r.meta) as {sourceUrl?:string; chunks:number; semantic:boolean};
+          const restricted = r.kind==='restrictedDocument';
+          const Icon = restricted?LockKeyhole:info.sourceUrl?Globe:FileText;
+          return <div className="beta-row" key={r.id}>
+            <div>
+              <b><Icon size={15} aria-hidden/> {r.title}</b>
+              <small>{restricted?'Owners and admins only':'Workspace'} · {info.chunks} {info.chunks===1?'excerpt':'excerpts'} · {info.semantic?'Embedded':'Keywords'} · {new Date(r.createdAt).toLocaleDateString()}</small>
+              {info.sourceUrl&&<small>{info.sourceUrl}</small>}
+              <p>{r.body}</p>
+            </div>
+            {admin&&<div className="beta-actions">
+              <button className="secondary" disabled={busy} onClick={()=>manageDocument(r.id,restricted?'workspace':'restricted')}>{restricted?'Share with workspace':'Restrict access'}</button>
+              <button className="secondary" disabled={busy} aria-label={`Remove ${r.title}`} onClick={()=>manageDocument(r.id,'delete')}><Trash2 size={15}/> Remove</button>
+            </div>}
+          </div>;
+        })}
+      </section>}
     </>}
     {view==='CRM'&&<><div className="beta-kanban">{stages.map(stage=><section className="panel" key={stage}><h2>{stage}</h2>{leads.filter(r=>(stages.includes(r.status)?r.status:'new')===stage).map(r=><div className="beta-lead" key={r.id}><button className="text-link" onClick={()=>setSelected(r.id)}>{r.title}</button><small>{meta(r).score===undefined?'Unscored':`Score ${meta(r).score}/100`}</small><select aria-label={`Stage for ${r.title}`} value={stage} disabled={!agent||busy} onChange={e=>mutate('stage',{id:r.id,value:e.target.value})}>{stages.map(s=><option key={s}>{s}</option>)}</select></div>)}</section>)}</div>
       {lead&&<section className="panel"><div className="section-title"><h2>{lead.title}</h2><button onClick={()=>setSelected(undefined)}>Close history</button></div>{byKind('inquiry').filter(r=>r.title.toLowerCase()===lead.title.toLowerCase()).map(r=><div className="beta-row" key={r.id}><div><b>{new Date(r.createdAt).toLocaleString()} · {r.status}</b><p>{r.body}</p></div></div>)}<button className="secondary" onClick={()=>navigate('Tasks')}>Open follow-up tasks</button></section>}
@@ -82,7 +163,15 @@ export function BetaWorkspace({view,records,reload,navigate}:{view:string;record
       return <section className="panel record" key={r.id}><div className="record-head"><h3>{r.title}</h3><span className="status">{r.status}</span></div>
         <p>{info.delivery==='gmail'?'Gmail reply · separate send step':'Simulated delivery'}{info.edited?' · edited':''}</p>
         {r.status==='pending'&&reviewer?<form onSubmit={form(async data=>{await request({action:'edit',id:r.id,body:data.get('body')});setNotice('Draft saved.');})}><label htmlFor={`reply-${r.id}`}>Reply</label><textarea id={`reply-${r.id}`} key={r.body} name="body" defaultValue={r.body} required maxLength={12000}/><button className="secondary" disabled={busy}>Save edit</button></form>:<p className="record-body">{r.body}</p>}
-        {!!info.sources?.length&&<small>Sources {info.sources.map(s=>s.title+(s.section?` (excerpt ${s.section})`:'')).join(' · ')}</small>}
+        {!!info.sources?.length&&<div className="beta-row"><div>
+          <small>Sources</small>
+          {info.sources.map(s=><div key={s.id}>
+            <button type="button" className="text-link" disabled={busy} onClick={()=>void perform(async()=>{
+              setCitation(citation?.id===s.id?undefined:(await request({action:'citation',id:s.id},'/api/knowledge')).source);
+            })}>{s.title}{s.section?` (excerpt ${s.section})`:''}</button>
+            {citation?.id===s.id&&<><small>{citation?.sourceUrl}</small><p>{citation?.body}</p></>}
+          </div>)}
+        </div></div>}
         {reviewer&&r.status==='pending'&&<div className="beta-actions"><button className="secondary" disabled={busy} onClick={()=>mutate('review',{id:r.id,value:'rejected'},'Reply rejected.')}>Reject</button><button className="primary" disabled={busy} onClick={()=>mutate('review',{id:r.id,value:'approved'},'Saved draft approved.')}>Approve saved draft</button></div>}
         {reviewer&&live&&r.status==='approved'&&info.delivery==='gmail'&&<button className="primary" disabled={busy} onClick={()=>mutate('send',{id:r.id},'Reply sent through Gmail.')}>Send approved reply</button>}
         {['sending','send unconfirmed'].includes(r.status)&&<p>Check Gmail Sent before attempting another reply.</p>}

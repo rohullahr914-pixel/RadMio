@@ -1,6 +1,6 @@
 import { db } from './db';
-import { rank } from './security';
-import { RequestError, metadata } from './beta-access';
+import { RequestError, metadata, requireRole } from './beta-access';
+import { rerank, type Candidate } from './knowledge-rank';
 
 function validateArchive(bytes: Buffer) {
   const end = bytes.lastIndexOf(Buffer.from([0x50,0x4b,0x05,0x06]));
@@ -22,6 +22,13 @@ export async function extract(file: File) {
   if (!file.size || file.size > 4 * 1024 * 1024) throw new RequestError('Select a file of up to 4 MB.');
   const bytes = Buffer.from(await file.arrayBuffer());
   const extension = file.name.split('.').pop()?.toLowerCase();
+  if (extension === 'txt') {
+    try {
+      const body = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      if (body.includes('\0')) throw new Error('Binary content');
+      return body;
+    } catch { throw new RequestError('Upload a UTF-8 text file.'); }
+  }
   if (extension === 'pdf' && bytes.subarray(0, 5).toString() === '%PDF-') {
     const { PDFParse } = await import('pdf-parse');
     const parser = new PDFParse({ data: bytes });
@@ -39,37 +46,59 @@ export async function extract(file: File) {
     const [header = [], ...data] = rows;
     return data.map(row => row.map((value, i) => `${header[i] || i + 1}: ${value}`).join(' | ')).join('\n');
   }
-  throw new RequestError('Upload a valid PDF, DOCX or CSV file.');
+  throw new RequestError('Upload a valid PDF, DOCX, TXT or CSV file.');
 }
 
 export async function embed(input: string[]) {
   if (!process.env.EMBEDDING_API_KEY || !input.length) return null;
   const model = process.env.EMBEDDING_MODEL || 'text-embedding-3-small';
   const base = (process.env.EMBEDDING_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+  const url = new URL(base);
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
+    throw new RequestError('Set an HTTPS embedding API base without credentials or query strings.', 503);
   const response = await fetch(`${base}/embeddings`, {
-    method: 'POST', signal: AbortSignal.timeout(12000),
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
     headers: { Authorization: `Bearer ${process.env.EMBEDDING_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, input }),
   });
   if (!response.ok) throw new RequestError('Semantic index provider unavailable.', 503);
   const result = await response.json() as { data: { index: number; embedding: number[] }[] };
-  const vectors = result.data.sort((a, b) => a.index - b.index).map(row => row.embedding);
-  if (vectors.length !== input.length || vectors.some(v => !v?.length || !v.every(Number.isFinite))) throw new Error('Invalid embeddings');
+  const sorted = result.data.sort((a, b) => a.index - b.index);
+  const vectors = sorted.map(row => row.embedding);
+  if (vectors.length !== input.length || vectors.some((v, i) => sorted[i].index !== i ||
+      !Array.isArray(v) || !v.length || v.length > 16000 || v.length !== vectors[0].length ||
+      !v.every(x => Number.isFinite(x) && Math.abs(x) < 1e12) || !v.some(Boolean))) {
+    throw new RequestError('Invalid response from the embedding service.', 502);
+  }
   return { model: `${base}:${model}`, vectors };
 }
 
-export async function addDocument(tenantId: string, title: string, text: string, semantic: boolean) {
-  const cleaned = text.trim().slice(0, 64000);
+type Options = { restricted?: boolean; sourceUrl?: string; userId?: string };
+type Excerpt = { documentId?: string; section?: number; sourceUrl?: string; model?: string; vector?: number[] };
+
+export async function addDocument(tenantId: string, title: string, text: string, semantic: boolean, options: Options = {}) {
+  const cleaned = text.replaceAll('\0', '').trim().slice(0, 64000);
   if (!cleaned) throw new RequestError('No readable text was found.');
   const chunks: string[] = [];
-  for (let start = 0; start < cleaned.length; start += 1500) chunks.push(cleaned.slice(start, start + 1750));
+  for (let start = 0; start < cleaned.length; start += 1500) {
+    chunks.push(cleaned.slice(start, start + 1750).toWellFormed());
+    if (start + 1750 >= cleaned.length) break;
+  }
   const index = semantic ? await embed(chunks) : null;
+  const { restricted, sourceUrl, userId } = options;
   return db.$transaction(async tx => {
-    const document = await tx.record.create({ data: { tenantId, kind: 'document', title, body: cleaned.slice(0, 350), meta: JSON.stringify({ chunks: chunks.length, semantic: !!index }) } });
+    const document = await tx.record.create({ data: {
+      tenantId, kind: restricted ? 'restrictedDocument' : 'document', title, body: cleaned.slice(0, 350).toWellFormed(),
+      meta: JSON.stringify({ chunks: chunks.length, semantic: !!index, sourceUrl }),
+    } });
     await tx.record.createMany({ data: chunks.map((body, i) => ({
-      tenantId, kind: 'chunk', title, body,
-      meta: JSON.stringify({ documentId: document.id, section: i + 1, model: index?.model, vector: index?.vectors[i] }),
+      tenantId, kind: restricted ? 'restrictedChunk' : 'chunk', title, body,
+      meta: JSON.stringify({ documentId: document.id, section: i + 1, sourceUrl, model: index?.model, vector: index?.vectors[i] }),
     })) });
+    await tx.record.create({ data: {
+      tenantId, kind: 'audit', title: 'Document indexed', body: userId || 'Workspace',
+      meta: JSON.stringify({ documentId: document.id, restricted: !!restricted, chunks: chunks.length }),
+    } });
     return document;
   });
 }
@@ -80,17 +109,89 @@ export function cosine(a: number[], b: number[]) {
   return norm ? a.reduce((sum, x, i) => sum + x * b[i], 0) / norm : 0;
 }
 
-export async function retrieve(tenantId: string, query: string, semantic: boolean) {
-  const records = await db.record.findMany({ where: { tenantId, kind: { in: ['knowledge', 'chunk'] } }, take: 2000, orderBy: { createdAt: 'desc' } });
-  const keyword = rank(query, records).map(match => ({...match,meta:records.find(r=>r.id===match.id)!.meta}));
-  const index = semantic && records.some(r => r.kind === 'chunk' && metadata<{vector?: number[]}>(r.meta).vector) ? await embed([query]) : null;
-  const vector = index?.vectors[0];
-  const matches = vector ? records.flatMap(r => {
-    const meta = metadata<{ model?: string; vector?: number[] }>(r.meta);
-    if (!meta.vector || meta.model !== index.model) return [];
-    const score = cosine(meta.vector, vector);
-    return score >= 0.35 ? [{ ...r, score }] : [];
-  }).sort((a,b) => b.score - a.score).slice(0, 4) : [];
-  const sources = [...new Map([...matches, ...keyword].map(r => [r.id, r])).values()].slice(0, 4);
-  return sources.map(({id, title, body, meta}) => ({ id, title, body: body.slice(0, 1800), ...(({ documentId, section }) => ({ documentId, section }))(metadata<{documentId?: string; section?: number}>(meta)) }));
+export function pgvectorEnabled() {
+  return process.env.PGVECTOR_ENABLED === 'true' && /^postgres(?:ql)?:/.test(process.env.DATABASE_URL || '');
+}
+
+function source({ id, title, body, meta }: Candidate) {
+  const { documentId, section, sourceUrl } = metadata<Excerpt>(meta);
+  return { id, title, body: body.slice(0, 1800).toWellFormed(), documentId, section, sourceUrl };
+}
+
+async function search(tenantId: string, text: string, semantic: boolean, restricted: boolean) {
+  const query = text.trim().slice(0, 1500).toWellFormed();
+  if (!query) return [];
+  const chunk = restricted ? 'restrictedChunk' : 'chunk';
+  const kinds = restricted ? [chunk] : [chunk, 'knowledge'];
+  const hasEmbeddings = semantic && process.env.EMBEDDING_API_KEY && await db.record.findFirst({
+    where: { tenantId, kind: chunk, status: 'active', meta: { contains: '"vector":' } }, select: { id: true },
+  });
+  const index = hasEmbeddings ? await embed([query]) : null;
+  let rows: Candidate[];
+  if (index && pgvectorEnabled()) {
+    const [vector] = index.vectors;
+    // Keep the nearest semantic results even if they predate the lexical pool.
+    rows = await db.$queryRaw<Candidate[]>`
+      WITH nearest AS (
+        SELECT * FROM radmio.match_knowledge(${tenantId}, ${index.model}, ${JSON.stringify(vector)}, ${restricted})
+      ), recent AS (
+        SELECT id FROM radmio."Record"
+        WHERE "tenantId"=${tenantId} AND status='active' AND kind IN (${chunk}, ${restricted ? chunk : 'knowledge'})
+        ORDER BY "createdAt" DESC, id LIMIT 2000
+      )
+      SELECT r.id, r.title, r.body, (r.meta::jsonb - 'vector')::text AS meta, n.similarity
+      FROM radmio."Record" r LEFT JOIN nearest n ON n.id = r.id
+      WHERE r."tenantId"=${tenantId} AND r.status='active' AND r.kind IN (${chunk}, ${restricted ? chunk : 'knowledge'})
+        AND (n.id IS NOT NULL OR r.id IN (SELECT id FROM recent))`;
+  } else {
+    rows = await db.record.findMany({
+      where: { tenantId, kind: { in: kinds }, status: 'active' }, take: 2000,
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], select: { id: true, title: true, body: true, meta: true },
+    });
+    if (index) for (const row of rows) {
+      const m = metadata<Excerpt>(row.meta);
+      if (m.model === index.model && m.vector) row.similarity = cosine(m.vector, index.vectors[0]);
+    }
+  }
+  return rerank(query, rows).map(source);
+}
+
+// Agent workflows always use this entrypoint, including runs initiated by an owner.
+export function retrieve(tenantId: string, query: string, semantic: boolean) {
+  return search(tenantId, query, semantic, false);
+}
+
+export function restrictedSearch(user: { tenantId: string; role: string }, query: string, semantic: boolean) {
+  requireRole(user.role, 'admin', 'owner');
+  return search(user.tenantId, query, semantic, true);
+}
+
+export async function readCitation(tenantId: string, id: string) {
+  const row = await db.record.findFirst({ where: { tenantId, id, kind: { in: ['chunk', 'knowledge'] }, status: 'active' } });
+  if (!row) throw new RequestError('This source is no longer available.', 404);
+  return source(row);
+}
+
+export async function manageDocument(tenantId: string, id: string, action: 'delete' | 'workspace' | 'restricted', userId: string) {
+  return db.$transaction(async tx => {
+    const record = await tx.record.findFirst({ where: { tenantId, id, kind: { in: ['document', 'restrictedDocument'] } } });
+    if (!record) throw new RequestError('Document not found.', 404);
+    const restricted = record.kind === 'restrictedDocument';
+    const document = { tenantId, id, kind: record.kind };
+    const chunks = {
+      tenantId, kind: restricted ? 'restrictedChunk' : 'chunk',
+      meta: { contains: `"documentId":${JSON.stringify(id)}` },
+    };
+    const remove = action === 'delete', lock = action === 'restricted';
+    const parent = remove ? await tx.record.deleteMany({ where: document })
+      : await tx.record.updateMany({ where: document, data: { kind: lock ? 'restrictedDocument' : 'document' } });
+    const children = remove ? await tx.record.deleteMany({ where: chunks })
+      : await tx.record.updateMany({ where: chunks, data: { kind: lock ? 'restrictedChunk' : 'chunk' } });
+    if (parent.count !== 1 || children.count !== metadata<{ chunks: number }>(record.meta).chunks)
+      throw new RequestError('The document changed. Refresh before trying again.', 409);
+    await tx.record.create({ data: {
+      tenantId, kind: 'audit', title: remove ? 'Document removed' : 'Document access changed',
+      body: userId, meta: JSON.stringify({ documentId: id, action }),
+    } });
+  });
 }

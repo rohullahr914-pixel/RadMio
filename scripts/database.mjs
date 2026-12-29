@@ -7,5 +7,10 @@ if(process.env.VERCEL&&url.startsWith('file:')){console.error('Vercel requires a
 const schema=/^postgres(?:ql)?:/.test(url)?'prisma/schema.postgres.prisma':'prisma/schema.prisma';
 const command=process.argv[2]||'generate';
 if(!['generate','push'].includes(command))throw Error('Unsupported database command');
+if(command==='push' && schema!=='prisma/schema.prisma')throw Error('Use the reviewed additive migrations for PostgreSQL.');
+if(command==='push' && /^file:\.\/[a-zA-Z0-9_.-]+\.db$/.test(url)){
+ const name='prisma/'+url.slice(7);
+ if(!existsSync(name)){const {DatabaseSync}=await import('node:sqlite');new DatabaseSync(name).close();}
+}
 const result=spawnSync(process.execPath,['node_modules/prisma/build/index.js',...(command==='push'?['db','push']:['generate']),'--schema',schema],{stdio:'inherit',env:process.env});
 process.exit(result.status??1);
