@@ -1,5 +1,7 @@
 **Security draft** — [Audit](docs/ARCHITECTURE.md) · [Migration gate](docs/MIGRATION_PLAN.md) · [Test evidence](docs/TEST_REPORT.md). Do not enable the proposed RLS migration on a running deployment.
 
+The licensed avatar models are compressed in `assets/avatars`. The npm development, build and test scripts restore them locally and verify SHA-256 digests. Run `node scripts/restore-avatars.mjs` before using Next.js directly. See [avatar license](public/avatars/LICENSE.md).
+
 **[Phase 2 setup, verification and limitations](PHASE2.md)** supersedes earlier voice and channel instructions.
 
 # RADMIO

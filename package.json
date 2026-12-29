@@ -3,6 +3,9 @@
   "version": "0.3.0-rc.1",
   "private": true,
   "scripts": {
+    "predev": "node scripts/restore-avatars.mjs",
+    "prebuild": "node scripts/restore-avatars.mjs",
+    "pretest": "node scripts/restore-avatars.mjs",
     "dev": "node scripts/database.mjs generate && next dev --hostname 127.0.0.1",
     "build": "node scripts/database.mjs generate && next build",
     "start": "next start --hostname 127.0.0.1",
