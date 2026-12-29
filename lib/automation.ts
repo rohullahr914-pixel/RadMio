@@ -1,3 +1,5 @@
+import {searchSources} from './research'
+import {narrate} from './narration'
 import {randomUUID} from 'node:crypto';
 import type {Automation, Prisma} from '@prisma/client';
 import {db} from './db';
@@ -33,9 +35,19 @@ export async function queueManual(tenantId:string,id:string){
 }
 async function prepare(rule:Automation,demo:boolean,email?:string){
  const {tenantId,recipe,brief}=rule;
- if(recipe==='briefing'){
+ if(recipe==='news'){
+  if(demo)throw new RequestError('News monitoring requires a live workspace.')
+  const sources=await searchSources(brief,true)
+  return {body:sources.map(s=>s.title+'\n'+s.url).join('\n\n'),detail:JSON.stringify({sources:sources.map(s=>s.url)})}
+ }
+ if(recipe==='inventory'){
+ const rows=await db.job.findMany({where:{tenantId,kind:'catalog'}})
+ const low=rows.map(r=>JSON.parse(r.payload)).filter(i=>Number(i.stock)<=5)
+ return {body:'Low stock: '+low.length+'\n'+low.map(p=>p.sku+' · '+p.name+' · '+p.stock).join('\n'),detail:'{}'}
+ }
+ if(recipe==='briefing'||recipe==='spoken'){
   const s=await workload(tenantId);
-  return {body:[brief,'Inquiries: '+s.inquiries,'Leads: '+s.leads,'Approved Gmail replies sent: '+s.replies,'Awaiting review: '+s.pending,'Tasks: '+s.completed+' complete, '+s.open+' open.'].join('\n'),detail:'{}'};
+  return {body:[recipe==='spoken'?'Operations summary':brief,'Inquiries: '+s.inquiries,'Leads: '+s.leads,'Approved Gmail replies sent: '+s.replies,'Awaiting review: '+s.pending,'Tasks: '+s.completed+' complete, '+s.open+' open.'].join('\n'),detail:'{}'};
  }
  if(recipe==='task')return {body:brief,detail:'{}'};
  const follow=recipe==='followUp';
@@ -59,6 +71,12 @@ export async function work(tenantId?:string){
   if(job.attempts>=4)throw new RequestError('Retry budget exhausted.');
   await limit('automation:'+workspace,120,86400);
   const {body,detail}=await prepare(rule,job.tenant.mode==='demo',input.customer);
+  if(rule.recipe==='spoken'){
+ if(job.tenant.mode!=='live')throw new RequestError('Narrated reports require a live workspace.')
+ const key='summary:'+job.id
+ const report=await db.job.upsert({where:{tenantId_key:{tenantId:workspace,key}},update:{},create:{tenantId:workspace,key,kind:'report',status:'completed',payload:JSON.stringify({name:rule.name,text:body.split('\n').slice(1).join('\n'),detail:{route:[],sources:[]}})}})
+ await narrate(workspace,job.id,report,{voice:'manager',language:'en'})
+ }
   await db.$transaction(async tx=>{
    const valid=await tx.automation.count({where:{tenantId:workspace,id:rule.id,active:true}});
    const saved=await tx.job.updateMany({where:{...scope,status:'running',lease},data:{status:valid?'completed':'cancelled',lease:null,error:null}});

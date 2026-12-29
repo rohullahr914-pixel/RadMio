@@ -10,6 +10,6 @@ export const roles: Record<Agent,{name:string;scope:string;starter:string}> = {
 };
 export type Profile={agent:Agent;voiceId:string;avatar:string};
 export const triggers=['hourly','daily','weekly','inquiry','taskDone'] as const;
-export const recipes=['briefing','followUp','task','campaign'] as const;
+export const recipes=['briefing','followUp','task','campaign','inventory','spoken','news'] as const;
 export const triggerNames={hourly:'Hourly',daily:'Daily',weekly:'Weekly',inquiry:'After inquiry processing',taskDone:'When a task is completed'};
-export const recipeNames={briefing:'Workspace report',followUp:'Prepare a lead follow-up',task:'Create an internal task',campaign:'Draft campaign content'};
+export const recipeNames={briefing:'Workspace report',followUp:'Prepare a lead follow-up',task:'Create an internal task',campaign:'Draft campaign content',inventory:'Low inventory (5 or fewer)',news:'News watch via Tavily (public topics only)',spoken:'Narrated operational report (live)'};

@@ -93,7 +93,7 @@ export function BetaWorkspace({view,records,reload,navigate}:{view:string;record
           <h2>Upload knowledge</h2>
           <p>PDF, DOCX, TXT or CSV up to 4 MB. The first 64,000 characters are indexed.</p>
           {agent?<form onSubmit={form(async data=>{await request(data);setNotice('Document indexed.');})}>
-            <label>File<input required type="file" name="file" accept=".pdf,.docx,.txt,.csv"/></label>
+            <small>JSON and XLSX use text indexing. For OCR use JPG, PNG or .scan.pdf with a configured live provider.</small><label>File<input required type="file" name="file" accept=".pdf,.docx,.txt,.csv,.json,.xlsx,.png,.jpg,.jpeg"/></label>
             {access('Document access')}
             <button className="primary" disabled={busy}>Upload and index</button>
           </form>:<p>Ask an agent or admin to add sources.</p>}
@@ -161,7 +161,7 @@ export function BetaWorkspace({view,records,reload,navigate}:{view:string;record
     {view==='Approvals'&&<>{!approvals.length&&<section className="panel"><h2>No replies to review</h2><button className="secondary" onClick={()=>navigate('Command Center')}>Open Command Center</button></section>}{approvals.map(r=>{
       const info=meta(r);
       return <section className="panel record" key={r.id}><div className="record-head"><h3>{r.title}</h3><span className="status">{r.status}</span></div>
-        <p>{info.delivery==='gmail'?'Gmail reply · separate send step':'Simulated delivery'}{info.edited?' · edited':''}</p>
+        <p>{info.delivery&&info.delivery!=='simulation'?info.delivery+' · separate send step':'Simulated delivery'}{info.edited?' · edited':''}</p>
         {r.status==='pending'&&reviewer?<form onSubmit={form(async data=>{await request({action:'edit',id:r.id,body:data.get('body')});setNotice('Draft saved.');})}><label htmlFor={`reply-${r.id}`}>Reply</label><textarea id={`reply-${r.id}`} key={r.body} name="body" defaultValue={r.body} required maxLength={12000}/><button className="secondary" disabled={busy}>Save edit</button></form>:<p className="record-body">{r.body}</p>}
         {!!info.sources?.length&&<div className="beta-row"><div>
           <small>Sources</small>
@@ -173,7 +173,7 @@ export function BetaWorkspace({view,records,reload,navigate}:{view:string;record
           </div>)}
         </div></div>}
         {reviewer&&r.status==='pending'&&<div className="beta-actions"><button className="secondary" disabled={busy} onClick={()=>mutate('review',{id:r.id,value:'rejected'},'Reply rejected.')}>Reject</button><button className="primary" disabled={busy} onClick={()=>mutate('review',{id:r.id,value:'approved'},'Saved draft approved.')}>Approve saved draft</button></div>}
-        {reviewer&&live&&r.status==='approved'&&info.delivery==='gmail'&&<button className="primary" disabled={busy} onClick={()=>mutate('send',{id:r.id},'Reply sent through Gmail.')}>Send approved reply</button>}
+        {reviewer&&live&&r.status==='approved'&&info.delivery&&info.delivery!=='simulation'&&<button className="primary" disabled={busy} onClick={()=>mutate('send',{id:r.id},'Provider accepted the reply.')}>Send approved reply</button>}
         {['sending','send unconfirmed'].includes(r.status)&&<p>Check Gmail Sent before attempting another reply.</p>}
       </section>;
     })}</>}

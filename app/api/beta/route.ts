@@ -12,7 +12,7 @@ import { aiConfig } from '../../../lib/ai';
 
 export const maxDuration = 60;
 const action = z.object({
-  action:z.enum(['enqueue','run','retry','sync','disconnect','search','stage','edit','review','send','member','invite']),
+  action:z.enum(['triage','enqueue','run','retry','sync','disconnect','search','stage','edit','review','send','member','invite']),
   id:z.string().max(200).optional(), key:z.uuid().optional(), email:z.email().optional(),
   body:z.string().trim().min(1).max(12000).optional(), value:z.string().max(100).optional(),
 });
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
       if(!(file instanceof File))throw new RequestError('File required.');
       await limit(`document:${tenantId}`,10,3600);
       let body: string;
-      try {body=await extract(file);} catch (error) {
+      try {body=await extract(file,live);} catch (error) {
         if(error instanceof RequestError)throw error;
         console.warn('RADMIO document parser rejected upload',error instanceof Error?error.name:'UnknownError');
         throw new RequestError('The document could not be parsed.');
@@ -66,6 +66,15 @@ export async function POST(req: NextRequest) {
     if(!parsed.success)throw new RequestError('Invalid workspace action.');
     const b=parsed.data;
     requireRole(user.role,'owner','admin','agent','reviewer');
+    if(b.action==='triage'){
+ if(!b.id||!b.value||!['read','sales','support','human'].includes(b.value))throw new RequestError('Invalid assignment.')
+ const where={tenantId,id:b.id,kind:'inquiry'}
+ const row=await db.record.findFirst({where})
+ if(!row)throw new RequestError('Inquiry unavailable.',404)
+ const info=JSON.parse(row.meta);info.unread=false;if(b.value!=='read')info.assignee=b.value
+ await db.$transaction([db.record.update({where:{...where,meta:row.meta},data:{meta:JSON.stringify(info)}}),db.record.create({data:{tenantId,kind:'audit',title:'Inbox triage · '+b.value,body:user.id,meta:JSON.stringify({id:b.id})}})])
+ return Response.json({ok:true})
+ }
     if(b.action==='search'){
       if(!b.body)throw new RequestError('Enter a query.');
       if (b.value && !['restricted','workspace'].includes(b.value)) throw new RequestError('Invalid search scope.');
@@ -117,7 +126,7 @@ export async function POST(req: NextRequest) {
           status,body:editing?b.body:record.body,meta:JSON.stringify({...info,edited:info.edited||editing,reviewerId:user.id}),
         }});
         if(!changed.count)throw new RequestError('The draft changed. Refresh before reviewing.',409);
-        if(!editing&&info.inquiryId)await tx.record.updateMany({where:{id:info.inquiryId,tenantId,kind:'inquiry'},data:{status:status==='rejected'?'rejected':info.delivery==='gmail'?'approved · ready to send':'demo delivered'}});
+        if(!editing&&info.inquiryId)await tx.record.updateMany({where:{id:info.inquiryId,tenantId,kind:'inquiry'},data:{status:status==='rejected'?'rejected':info.delivery&&info.delivery!=='simulation'?'approved · ready to send':'demo delivered'}});
         await tx.record.create({data:{tenantId,kind:'audit',title:editing?'Reply edited':`Reply ${status}`,body:user.id,meta:JSON.stringify({approvalId:record.id})}});
       });
     }else{

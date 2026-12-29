@@ -33,7 +33,7 @@ function Stage({agent, avatar, voiceId, enabled, busy, onMessage, onState}: Prop
   const reply = useRef(onMessage);
   const active = status !== 'idle';
   const state = !active && busy ? 'working' : status;
-  const available = enabled && !!voiceId && process.env.NEXT_PUBLIC_ENABLE_LEGACY_CALLS==="true";
+  const available = false;
   const unavailable = useCallback(() => setFallback(true), []);
   const lips = useCallback(() => session.current?.frame() ?? silent, []);
   useEffect(() => { reply.current = onMessage; }, [onMessage]);
@@ -86,7 +86,7 @@ function Stage({agent, avatar, voiceId, enabled, busy, onMessage, onState}: Prop
       {fallback && <span className="voice-mode">{avatar ? '2D fallback' : 'No avatar assigned'}</span>}
       {partial && <span className="voice-partial" dir="auto">{partial}</span>}
     </div>
-    <div className="voice-bar">
+    <div className="voice-bar" style={{display:"none"}}>
       {!active ? <button type="button" className="primary" disabled={!available || busy} onClick={start}>
         <Mic size={16}/> Start voice
       </button> : <>

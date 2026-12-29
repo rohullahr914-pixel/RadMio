@@ -1,3 +1,5 @@
+import {searchSources} from "../../../lib/research"
+import { planPost } from "../../../lib/publish";
 import { NextRequest } from "next/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -12,7 +14,7 @@ import {
 import { sameOrigin } from "../../../lib/security";
 import { db } from "../../../lib/db";
 import { orchestrate, workload } from "../../../lib/orchestrator";
-import { agentProfile } from "../../../lib/crew";
+import { narrate } from "../../../lib/narration";
 const product = z.object({
   sku: z
     .string()
@@ -39,6 +41,12 @@ const kinds = [
 ] as const;
 const str = z.string().trim().min(1);
 const cmd = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("schedule"),
+    id: str,
+    account:z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),platform:z.enum(["facebook","linkedin","x","igpost"]),image:z.string().max(1800).optional(),
+    date: z.iso.datetime(),
+  }),
   z.object({ action: z.literal("import"), data: str.max(100000) }),
   z.object({ action: z.literal("approve"), id: str, reject: z.boolean() }),
   z.object({
@@ -96,6 +104,7 @@ export async function GET(req: NextRequest) {
         status: true,
         payload: true,
         createdAt: true,
+        dueAt: true,
       },
       orderBy: { createdAt: "desc" },
       take: 500,
@@ -137,6 +146,15 @@ export async function POST(req: NextRequest) {
       data: object,
       status = "completed",
     ) => ({ tenantId, key, kind, status, payload: JSON.stringify(data) });
+    if (b.action === "schedule") {
+      if (u.tenant.mode !== "live" || u.role !== "owner")
+        throw new RequestError(
+          "Only live workspace owners can schedule posts.",
+          403,
+        );
+      await planPost(tenantId, u.id, b.id, new Date(b.date), b.account,b.platform,b.image);
+      return Response.json({ ok: true });
+    }
     if (b.action === "audio") {
       if (u.tenant.mode !== "live" || !process.env.ELEVENLABS_API_KEY)
         throw new RequestError("Requires ElevenLabs in live mode.");
@@ -144,68 +162,7 @@ export async function POST(req: NextRequest) {
         where: { tenantId, id: b.id, kind: "report", status: "completed" },
       });
       if (!row) throw new RequestError("Report unavailable", 404);
-      const { voiceId } = await agentProfile(tenantId, b.voice);
-      const key = "audio:" + row.id + ":" + voiceId + ":" + b.language;
-      let cached = await db.job.findUnique({
-        where: { tenantId_key: { tenantId, key } },
-      });
-      if (!cached) {
-        await limit("narrate:" + tenantId, 30, 86400);
-        const text = JSON.parse(row.payload).text;
-        if (text.length > 4500)
-          throw new RequestError("Request a shorter report for narration.");
-        const claim = await db.job.create({
-          data: create("audio", key, {}, "running"),
-        });
-        try {
-          const r = await fetch(
-            "https://api.elevenlabs.io/v1/text-to-speech/" + voiceId,
-            {
-              method: "POST",
-              redirect: "error",
-              headers: {
-                "xi-api-key": process.env.ELEVENLABS_API_KEY,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                text,
-                model_id:
-                  b.language === "fa" ? "eleven_v3" : "eleven_flash_v2_5",
-                language_code: b.language,
-              }),
-              signal: AbortSignal.timeout(45000),
-            },
-          );
-          if (!r.ok || !r.headers.get("content-type")?.startsWith("audio/"))
-            throw Error();
-          const bytes = Buffer.from(await r.arrayBuffer());
-          if (!bytes.length) throw Error();
-          cached = await db.job.update({
-            where: { id: claim.id, tenantId },
-            data: { status: "completed", payload: bytes.toString("base64") },
-          });
-        } catch {
-          await db.job.deleteMany({
-            where: { id: claim.id, tenantId, status: "running" },
-          });
-          throw new RequestError(
-            "Narration failed. Your written report is saved.",
-            502,
-          );
-        }
-        await db.record.create({ data: audit("Report narrated " + row.id) });
-      }
-      if (cached.status !== "completed")
-        throw new RequestError("Audio is being generated.", 409);
-      return new Response(
-        new Uint8Array(Buffer.from(cached.payload, "base64")),
-        {
-          headers: {
-            "Content-Type": "audio/mpeg",
-            "Cache-Control": "private,no-store",
-          },
-        },
-      );
+      return await narrate(tenantId, u.id, row, b);
     }
     if (b.action === "report") {
       const stats = await workload(tenantId);
@@ -222,12 +179,24 @@ export async function POST(req: NextRequest) {
         kind: i.kind,
         ...JSON.parse(i.payload),
       }));
+      let evidence: { url: string; title: string; content: string }[] = [];
+      if (b.agent === "receptionist") {
+        if (u.tenant.mode !== "live" || !process.env.TAVILY_API_KEY)
+          throw new RequestError(
+            "Live source research requires TAVILY_API_KEY.",
+          );
+        evidence = await searchSources(b.question);
+      }
       const result = await orchestrate({
         tenantId,
         agent: b.agent,
-        question: b.question,
+        question:
+          b.agent === "marketing"
+            ? b.question +
+              " Include platform-specific captions, hashtags, a campaign idea and a clearly labelled image prompt."
+            : b.question,
         demo: u.tenant.mode === "demo",
-        business: { stats, facts },
+        business: { stats, facts, evidence },
       });
       const text =
         "Database snapshot · " +
@@ -235,7 +204,11 @@ export async function POST(req: NextRequest) {
           .map(([k, v]) => k + " " + v)
           .join(", ") +
         ".\nAI draft for review. No external action executed.\n" +
-        result.answer;
+        result.answer +
+        (evidence.length
+          ? "\nRetrieved sources · verify before use\n" +
+            evidence.map((s) => s.title + " " + s.url).join("\n")
+          : "");
       await db.$transaction([
         db.job.create({
           data: create("report", "report:" + b.key, {

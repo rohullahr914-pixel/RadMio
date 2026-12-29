@@ -68,7 +68,7 @@ export async function mailboxToken(tenantId: string) {
   const token = await tokens({ grant_type: 'refresh_token', refresh_token });
   return { mailbox, token: token.access_token };
 }
-export type Inquiry = { email: string; body: string; subject?: string; threadId?: string; messageId?: string; mailbox?: string };
+export type Inquiry = { incoming?:import("./channels").Incoming; email: string; body: string; subject?: string; threadId?: string; messageId?: string; mailbox?: string };
 
 export function replyMime(input: Inquiry, from: string, body: string, id: string) {
   if (!/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(input.email) || /[\r\n]/.test(from)) throw new RequestError('Invalid email headers.');

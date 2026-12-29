@@ -33,7 +33,7 @@ export async function POST(req:NextRequest) {
  const status=b.action==='approve'?'approved':'rejected';
  const changed=await tx.record.updateMany({where:{id:r.id,tenantId,status:'pending'},data:{status}});if(!changed.count)throw Error('Already reviewed');
  const meta=JSON.parse(r.meta);
- if(!meta.inquiryId||meta.delivery==='gmail')throw new RequestError('Review Gmail replies in the beta approval queue.');
+ if(!meta.inquiryId||(meta.delivery&&meta.delivery!=='simulation'))throw new RequestError('Review Gmail replies in the beta approval queue.');
  await tx.record.updateMany({where:{id:meta.inquiryId,tenantId,kind:'inquiry'},data:{status:b.action==='approve'?'demo delivered':'rejected'}});
  }else throw Error('Invalid transition');
  await tx.record.create({data:{tenantId,kind:'audit',title:b.action,body:`${s.user.email} reviewed ${r.title}`,meta:JSON.stringify({recordId:r.id})}});

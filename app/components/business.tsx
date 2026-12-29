@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, type FormEvent } from "react";
 import { roles, agents } from "../../lib/roster";
-type Row = {
+type Row = {dueAt:string;publicationId?:string;
   id: string;
   kind: string;
   name: string;
@@ -218,8 +218,7 @@ export function Business({ view }: { view: string }) {
           }))}
         >
           <label>
-            Objective · Uses workspace data and indexed documents. No live web
-            search or publishing.
+            Objective · Uses workspace data and indexed documents. Research requires Tavily. Public posts need separate approval and scheduling.
             <textarea
               name="question"
               required
@@ -403,7 +402,10 @@ export function Business({ view }: { view: string }) {
                     : "Approve internally"}
               </button>
             ))}
-          {(website || social) && (
+          {social&&r.kind==='post'&&r.status==='approved'&&<form className="rm-builder" onSubmit={form(f=>confirm('Authorize public publication to '+f.platform+' account '+f.account+'?')?{action:'schedule',id:r.id,account:f.account,platform:f.platform,image:f.image,date:new Date(f.date).toISOString()}:undefined)}><label>Platform<select name="platform"><option>facebook</option><option>x</option><option>linkedin</option><option value="igpost">Instagram</option></select></label><label>Instagram JPEG URL<input type="url" name="image"/></label><label>Connected account ID<input required name="account"/></label><label>Publish time (local)<input required type="datetime-local" name="date"/></label><button disabled={busy} className="primary">Schedule public post</button></form>}
+ {r.status==='scheduled'&&<p>Scheduled {new Date(r.dueAt).toLocaleString()} · requires cron</p>}
+ {r.publicationId&&<p>Publication ID {r.publicationId}</p>}
+ {(website || social) && (
             <button className="secondary" onClick={() => edit(r.text)}>
               Use in editor
             </button>

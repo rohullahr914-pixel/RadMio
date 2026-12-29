@@ -57,7 +57,7 @@ export const sendRequest: Transport = async (url, { method, headers, body }) => 
         if (!res.complete) return reject(error);
         try {
           const selected = new Headers();
-          for (const name of ['mcp-session-id', 'content-type']) {
+          for (const name of ['mcp-session-id', 'content-type','x-restli-id']) {
             const value = res.headers[name];
             if (typeof value === 'string') selected.set(name, value);
           }

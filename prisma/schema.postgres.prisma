@@ -61,6 +61,7 @@ model Job {
   createdAt DateTime @default(now())
   @@unique([tenantId, key])
   @@index([status, dueAt])
+  @@index([kind, status, dueAt])
   @@index([tenantId, createdAt])
 }
 model Mailbox {

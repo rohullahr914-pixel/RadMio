@@ -18,10 +18,26 @@ function validateArchive(bytes: Buffer) {
   if (offset !== end) throw invalid();
 }
 
-export async function extract(file: File) {
+export async function extract(file: File,live=false) {
   if (!file.size || file.size > 4 * 1024 * 1024) throw new RequestError('Select a file of up to 4 MB.');
   const bytes = Buffer.from(await file.arrayBuffer());
   const extension = file.name.split('.').pop()?.toLowerCase();
+  if(extension==='json')return JSON.stringify(JSON.parse(bytes.toString('utf8')),null,2)
+ if(extension==='xlsx'){
+ validateArchive(bytes)
+ const {readSheet}=await import('read-excel-file/node')
+ const rows=await readSheet(bytes)
+ return rows.slice(0,1500).map(r=>r.join(' | ')).join('\n')
+ }
+ if(['jpg','jpeg','png'].includes(extension||'')||(extension==='pdf'&&live&&process.env.OCR_SPACE_KEY&&file.name.toLowerCase().endsWith('.scan.pdf'))){
+ if(!live||!process.env.OCR_SPACE_KEY)throw new RequestError('Image OCR needs a live workspace and OCR_SPACE_KEY.')
+ const data=new FormData();data.set('file',file)
+ const r=await fetch('https://api.ocr.space/parse/image',{method:'POST',headers:{apikey:process.env.OCR_SPACE_KEY},body:data,signal:AbortSignal.timeout(30000),redirect:'error'})
+ if(!r.ok)throw new RequestError('OCR request failed.')
+ const result=await r.json()
+ if(!result.ParsedResults?.length)throw new RequestError('No readable text returned.')
+ return result.ParsedResults.map((p:{ParsedText:string})=>p.ParsedText).join('\n')
+ }
   if (extension === 'txt') {
     try {
       const body = new TextDecoder('utf-8', { fatal: true }).decode(bytes);

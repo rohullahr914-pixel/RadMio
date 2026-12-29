@@ -1,3 +1,5 @@
+**[Phase 2 setup, verification and limitations](PHASE2.md)** supersedes earlier voice and channel instructions.
+
 # RADMIO
 
 For v0.2 workflows, Gmail setup, the additive PostgreSQL migration, and Vercel release steps, see [the beta guide](BETA.md). The notes below describe the original MVP where they differ.

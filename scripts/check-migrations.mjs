@@ -15,7 +15,10 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA radmio TO radmio_app;
 INSERT INTO radmio."Tenant"(id,name) VALUES ('alpha','A'),('beta','B');
 INSERT INTO radmio."Record"(id,"tenantId",kind,title,body,meta) VALUES
 ('a','alpha','chunk','plans','plans','{"vector":[1,0],"model":"foo"}'),('other','alpha','chunk','plans','plans','{"vector":[1,0,0],"model":"foo"}');`);
-await pg.exec(sql('upgrade-v03'));await pg.exec(sql('pgvector'));
+await pg.exec(sql('upgrade-v03'));
+await pg.exec(sql('phase2'));
+await pg.exec(sql('phase2'));
+await pg.exec(sql('pgvector'));
 await pg.exec(sql('pgvector'));
 await pg.exec(`SET ROLE radmio_app;
 INSERT INTO radmio."Record"(id,"tenantId",kind,title,body,meta) VALUES
