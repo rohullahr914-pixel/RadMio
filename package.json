@@ -9,6 +9,7 @@
     "db:setup": "node scripts/database.mjs generate && node scripts/database.mjs push",
     "test": "tsx --test tests/*.test.ts",
     "lint": "oxlint --deny-warnings app lib tests scripts",
+    "test:rls": "node scripts/security-db.mjs",
     "test:postgres": "node scripts/check-migrations.mjs",
     "test:voice": "node scripts/check-voice.mjs"
   },

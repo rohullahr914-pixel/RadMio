@@ -17,6 +17,9 @@ model Tenant {
   turns Turn[]
   memories Memory[]
   automations Automation[]
+  customers Customer[]
+  tasks Task[]
+  logs AuditLog[]
 }
 model User {
   id String @id @default(cuid())
@@ -130,3 +133,40 @@ model Automation {
   @@index([tenantId,trigger])
 }
 
+
+model Customer {
+ tenantId String
+ tenant Tenant @relation(fields:[tenantId], references:[id])
+ id String
+ identity String
+ leads Lead[]
+ @@id([tenantId,id])
+ @@unique([tenantId,identity])
+}
+model Lead {
+ tenantId String
+ id String
+ customerId String
+ stage String
+ customer Customer @relation(fields:[tenantId,customerId],references:[tenantId,id])
+ @@id([tenantId,id])
+}
+model Task {
+ tenantId String
+ tenant Tenant @relation(fields:[tenantId],references:[id])
+ id String
+ title String
+ status String
+ @@id([tenantId,id])
+}
+model AuditLog {
+ tenantId String
+ tenant Tenant @relation(fields:[tenantId],references:[id])
+ id String
+ actor String
+ operation String
+ details Json @default("{}") @db.JsonB
+ createdAt DateTime @default(now()) @db.Timestamptz
+ @@id([tenantId,id])
+ @@index([tenantId,createdAt(sort:Desc),id],map:"audit_page")
+}
