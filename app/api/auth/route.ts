@@ -18,7 +18,7 @@ export async function POST(req:NextRequest) {
  }
  if(b.action==='logout') { const id=req.cookies.get('radmio')?.value; if(id) await db.session.deleteMany({where:{id:sessionId(id)}}); const r=NextResponse.json({ok:true});r.cookies.delete('radmio');return r; }
  const prior=req.cookies.get('radmio')?.value;
- if(prior)await db.session.deleteMany({where:{id:sessionId(prior)}});
+
  let user;
  if(b.action==='demo') {
  if(process.env.DEMO_MODE!=='true') return NextResponse.json({error:'Demo access is disabled. Create an account or sign in.'},{status:403});
@@ -50,10 +50,12 @@ export async function POST(req:NextRequest) {
  }
  await tx.session.create({data:{id:sessionId(token),userId,expiresAt:new Date(Date.now()+86400000)}});
  });
+ if(prior)await db.session.deleteMany({where:{id:sessionId(prior)}});
  return signedIn(req,token);
  }else { user=await db.user.findUnique({where:{email}}); if(!await verify(password,user?.password??('s2:'+'0'.repeat(32)+':'+'0'.repeat(128)))||!user) return NextResponse.json({error:'Email or password is incorrect.',code:'INVALID_CREDENTIALS'},{status:401}); if(!user.password.startsWith('s2:'))await db.user.updateMany({where:{id:user.id,password:user.password},data:{password:await hash(password)}}); }
  }
  const id=randomBytes(32).toString('hex');await db.session.create({data:{id:sessionId(id),userId:user.id,expiresAt:new Date(Date.now()+86400000)}});
+ if(prior)await db.session.deleteMany({where:{id:sessionId(prior)}});
  return signedIn(req,id);
  }catch(error){if(error instanceof RequestError)return NextResponse.json({error:error.message},{status:error.status});const failure=authFailure(error);if(failure.status===503)console.error('RADMIO auth storage failure',{code:error&&typeof error==='object'&&'code' in error?String(error.code):'UNKNOWN'});return NextResponse.json({error:failure.error,code:failure.code},{status:failure.status});}
 }

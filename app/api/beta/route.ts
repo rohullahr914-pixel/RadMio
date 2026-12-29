@@ -1,3 +1,5 @@
+import {scoped} from '../../../lib/scoped-db'
+import {binding,checkOutput} from '../../../lib/gateway'
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { createHash, randomBytes } from 'node:crypto';
@@ -114,16 +116,20 @@ export async function POST(req: NextRequest) {
     }else if(b.action==='review'||b.action==='edit'){
       requireRole(user.role,'owner','admin','reviewer');
       if(!b.id)throw new RequestError('Approval required.');
-      await db.$transaction(async tx=>{
+      await scoped(user,async tx=>{
         const record=await tx.record.findFirst({where:{id:b.id,tenantId,kind:'approval',status:'pending'}});
         if(!record)throw new RequestError('Pending approval not found.',404);
-        const info=metadata<{inquiryId?: string;delivery?: string;edited?: boolean}>(record.meta);
+        const info=metadata<{jobId?:string;inquiryId?: string;delivery?: string;edited?: boolean}>(record.meta);
         const editing=b.action==='edit';
         if(editing&&!b.body)throw new RequestError('Enter a reply.');
         if(!editing&&b.value!=='approved'&&b.value!=='rejected')throw new RequestError('Select approve or reject.');
         const status=editing?'pending':b.value!;
+        const expires=Date.now()+30*60*1000;
+        const job=status==='approved'&&info.jobId?await tx.job.findFirst({where:{tenantId,id:info.jobId,kind:'inquiry'}}):null;
+        if(job)checkOutput(record.body);
+        const stamp=job?binding(tenantId,record.id,record.body,job.payload,user.id,expires):undefined;
         const changed=await tx.record.updateMany({where:{id:record.id,tenantId,status:'pending',meta:record.meta,body:record.body},data:{
-          status,body:editing?b.body:record.body,meta:JSON.stringify({...info,edited:info.edited||editing,reviewerId:user.id}),
+          status,body:editing?b.body:record.body,meta:JSON.stringify({...info,edited:info.edited||editing,reviewerId:user.id,binding:stamp,expires}),
         }});
         if(!changed.count)throw new RequestError('The draft changed. Refresh before reviewing.',409);
         if(!editing&&info.inquiryId)await tx.record.updateMany({where:{id:info.inquiryId,tenantId,kind:'inquiry'},data:{status:status==='rejected'?'rejected':info.delivery&&info.delivery!=='simulation'?'approved · ready to send':'demo delivered'}});

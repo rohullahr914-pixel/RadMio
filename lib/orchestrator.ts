@@ -1,3 +1,4 @@
+import {authorize,checkOutput,safeContext} from './gateway'
 import {z} from 'zod';
 import {db} from './db';
 import {aiConfig} from './ai';
@@ -51,7 +52,7 @@ export async function orchestrate(ctx:Context){
    const response=await fetch(config.base+'/chat/completions',{
     method:'POST',headers:{Authorization:'Bearer '+config.key,'Content-Type':'application/json'},
     cache:'no-store',redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(18000)]),
-    body:JSON.stringify({model:config.model,temperature:0.1,max_completion_tokens:2000,...(config.name==='Groq'&&config.model.startsWith('openai/gpt-oss-')?{reasoning_effort:'low'}:{}),response_format:{type:'json_object'},messages:[{role:'system',content:[safety,prompt,i?'The last output failed validation. Follow the JSON schema exactly.':''].join(' ')},{role:'user',content:JSON.stringify(data)}]})
+    body:JSON.stringify({model:config.model,temperature:0.1,max_completion_tokens:2000,...(config.name==='Groq'&&config.model.startsWith('openai/gpt-oss-')?{reasoning_effort:'low'}:{}),response_format:{type:'json_object'},messages:[{role:'system',content:[safety,prompt,i?'The last output failed validation. Follow the JSON schema exactly.':''].join(' ')},{role:'user',content:safeContext(data)}]})
    });
    if(!response.ok) {
     last='Agent service returned HTTP '+response.status+'.';
@@ -63,17 +64,19 @@ export async function orchestrate(ctx:Context){
    let raw;
    try{raw=JSON.parse(payload.choices[0].message.content);}catch{continue;}
    const parsed=schema.safeParse(raw);
-   if(parsed.success)return parsed.data;
+   if(parsed.success){checkOutput(JSON.stringify(parsed.data));return parsed.data;}
   }
   throw new RequestError(last,502);
  }
  try{
+  await authorize(tenantId,agent,agent==='manager'?'delegate':toolFor[agent],userId);
   const history=userId?await db.turn.findMany({where:{tenantId,userId,agent,expiresAt:{gt:new Date()}},select:{question:true,answer:true,detail:true},orderBy:{createdAt:'desc'},take:10}):[];
   const turns=history.filter(t=>(JSON.parse(t.detail).customer||'')===(customer||'')).slice(0,5).reverse().map(t=>({question:t.question.slice(0,600),answer:t.answer.slice(0,700)}));
-  const memory=await memoryContext(tenantId,customer);
+  const memory=customer&&['sales','support','manager'].includes(agent)?await memoryContext(tenantId,customer):[];
   const shared={business:ctx.business,question,turns,customer,memory,requestedAgent:roles[agent].name};
   const introduction=/\b(introduce yourself|who are you|what can you do)\b|خودت را معرفی|تو کی هستی/i.test(question);
-  const steps=agent==='manager'?(demo?localPlan(question):await json('manager','delegate','Delegate the question to one or at most two specialists. Select only the data tool needed for each step. Return JSON {"steps":[{"agent":"sales|support|operations|receptionist|marketing","tool":"knowledge|pipeline|workload","brief":"one short task"}]}. Use one exact allowed value per field. The last specialist will synthesize the answer. Use receptionist for growth research. Use knowledge for company facts, pipeline for leads, workload for team metrics.',{question,turns},plan)).steps:[{agent,tool:toolFor[agent],brief:question.slice(0,500)}];
+  const steps=agent==='manager'?(demo?localPlan(question):await json('manager','delegate','Delegate the question to one or at most two specialists. Pipeline is sales-only. Workload is operations-only. All other agents use knowledge. Return JSON {"steps":[{"agent":"sales|support|operations|receptionist|marketing","tool":"knowledge|pipeline|workload","brief":"one short task"}]}. Use one exact allowed value per field. The last specialist will synthesize the answer. Use receptionist for growth research. Use knowledge for company facts, pipeline for leads, workload for team metrics.',{question,turns},plan)).steps:[{agent,tool:toolFor[agent],brief:question.slice(0,500)}];
+  if(agent==="manager")for(const step of steps)await authorize(tenantId,step.agent,step.tool,userId);
   const sources=introduction?[{id:'agent-profile',title:'RADMIO · Agent profile',section:1,body:'I am the RADMIO AI '+roles[agent].name+'. '+roles[agent].scope}]:await retrieve(tenantId,question.slice(0,1500),!demo);
   const handoffs:{agent:string;tool:string;answer:string;citations:string[]}[]=[];
   for(const item of steps){
@@ -81,13 +84,13 @@ export async function orchestrate(ctx:Context){
    ctx.progress?.(active);
    const method:Tool=item.tool;
    const extra=method==='workload'?{totals:await workload(tenantId),tasks:await db.record.findMany({where:{tenantId,kind:'task',status:'open'},take:10,orderBy:{createdAt:'desc'},select:{title:true}})}:
-   method==='pipeline'?{leads:(await db.record.findMany({where:{tenantId,kind:'lead',...(customer?{title:customer}:{status:{notIn:['won','lost']}})},take:20,orderBy:{createdAt:'desc'}})).map(l=>({email:l.title,stage:l.status,score:JSON.parse(l.meta).score??null}))}:{};
+   method==='pipeline'?{leads:(await db.record.findMany({where:{tenantId,kind:'lead',...(customer?{title:customer}:{status:{notIn:['won','lost']}})},take:20,orderBy:{createdAt:'desc'}})).map(l=>({email:demo?l.title:"customer",stage:l.status,score:JSON.parse(l.meta).score??null}))}:{};
    let output:z.infer<typeof result>;
    if(demo){
     const totals=extra.totals,lead=extra.leads?.[0];
     output={answer:totals?'Open tasks: '+totals.open+'. Pending approvals: '+totals.pending+'. Completed tasks: '+totals.completed+'.':method==='pipeline'?(lead?'Review the next step with '+lead.email+' ('+lead.stage+').':'Add an inquiry to start your pipeline.'):sources[0]?.body.slice(0,850)||'No matching workspace source. A team member should review this request.',citations:method==='knowledge'&&sources.length?[sources[0].id]:[]};
    }else{
-    output=await json(active,method,'You are the '+roles[active].name+' specialist. '+roles[active].scope+' Reply in the language of the original question. Combine prior specialist findings. Use only supplied evidence for company facts. Cite exact source IDs. Ask for missing information instead of guessing. Keep internal memory and customer histories out of customer-facing drafts. Use plain text. Return JSON {"answer":"...","citations":["source ID"]}. Empty array for creative or operational answers without sources. '+(voice?'Spoken answer under 500 characters.':'Stay under 2500 characters.'),{...shared,sources,...extra,task:item.brief,handoffs},result);
+    output=await json(active,method,'You are the '+roles[active].name+' specialist. '+roles[active].scope+' Reply in the language of the original question. Combine prior specialist findings. Use only supplied evidence for company facts. Cite exact source IDs. Ask for missing information instead of guessing. Keep internal memory and customer histories out of customer-facing drafts. Use plain text. Return JSON {"answer":"...","citations":["source ID"]}. Empty array for creative or operational answers without sources. '+(voice?'Spoken answer under 500 characters.':'Stay under 2500 characters.'),{...shared,memory:active==='sales'||active==='support'?memory:[],sources,...extra,task:item.brief,handoffs:handoffs.filter(h=>h.agent===active)},result);
    }
    if(output.citations.some(id=>!sources.some(s=>s.id===id)))throw new RequestError('An agent cited an unknown document. Please refine the question.',502);
    if(introduction&&!output.citations.length){output.answer=sources[0].body;output.citations=['agent-profile'];}

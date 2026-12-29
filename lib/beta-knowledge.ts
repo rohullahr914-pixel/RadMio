@@ -1,3 +1,4 @@
+import {suspicious,redact} from './gateway'
 import { db } from './db';
 import { RequestError, metadata, requireRole } from './beta-access';
 import { rerank, type Candidate } from './knowledge-rank';
@@ -75,7 +76,7 @@ export async function embed(input: string[]) {
   const response = await fetch(`${base}/embeddings`, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
     headers: { Authorization: `Bearer ${process.env.EMBEDDING_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, input }),
+    body: JSON.stringify({ model, input:input.map(redact) }),
   });
   if (!response.ok) throw new RequestError('Semantic index provider unavailable.', 503);
   const result = await response.json() as { data: { index: number; embedding: number[] }[] };
@@ -94,6 +95,7 @@ type Excerpt = { documentId?: string; section?: number; sourceUrl?: string; mode
 
 export async function addDocument(tenantId: string, title: string, text: string, semantic: boolean, options: Options = {}) {
   const cleaned = text.replaceAll('\0', '').trim().slice(0, 64000);
+  if(suspicious(cleaned))throw new RequestError('Document blocked for security review.',422);
   if (!cleaned) throw new RequestError('No readable text was found.');
   const chunks: string[] = [];
   for (let start = 0; start < cleaned.length; start += 1500) {

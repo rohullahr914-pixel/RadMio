@@ -1,3 +1,4 @@
+import {authorize} from '../../../lib/gateway'
 import {sessionId} from '../../../lib/security'
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '../../../lib/db';
@@ -14,6 +15,7 @@ export async function POST(req: NextRequest) {
   if (!aiConfig().key) return NextResponse.json({ error: 'No AI key configured. Add GROQ_API_KEY to the server environment.' }, { status: 400 });
   try {
     const start = Date.now();
+    await authorize(session.user.tenantId,"support","draft",session.user.id);
     const result = await draftResponse('What is the workspace name?', [{ title: 'Connection test', body: 'The workspace name is RADMIO.' }]);
     return NextResponse.json({ ok: true, provider: result.provider, model: result.model, latencyMs: Date.now() - start, message: 'Live connection verified with a sample request.' });
   } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : 'Connection failed' }, { status: 502 }); }
