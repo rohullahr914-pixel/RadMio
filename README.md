@@ -1,3 +1,5 @@
+**Security draft** — [Audit](docs/ARCHITECTURE.md) · [Migration gate](docs/MIGRATION_PLAN.md) · [Test evidence](docs/TEST_REPORT.md). Do not enable the proposed RLS migration on a running deployment.
+
 **[Phase 2 setup, verification and limitations](PHASE2.md)** supersedes earlier voice and channel instructions.
 
 # RADMIO
