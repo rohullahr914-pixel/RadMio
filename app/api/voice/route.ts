@@ -22,6 +22,7 @@ export async function POST(req: NextRequest) {
   try {
     if (!sameOrigin(req)) throw new RequestError('Invalid origin.', 403);
     const user = await actor(req);
+    if(process.env.NEXT_PUBLIC_ENABLE_LEGACY_CALLS!=='true') throw new RequestError('Use report narration.',403);
     requireRole(user.role, 'owner', 'admin', 'agent');
     if (user.tenant.mode !== 'live') throw new RequestError('Voice requires a live workspace.', 403);
     const {tenantId, id: userId} = user;

@@ -33,7 +33,7 @@ function Stage({agent, avatar, voiceId, enabled, busy, onMessage, onState}: Prop
   const reply = useRef(onMessage);
   const active = status !== 'idle';
   const state = !active && busy ? 'working' : status;
-  const available = enabled && !!voiceId;
+  const available = enabled && !!voiceId && process.env.NEXT_PUBLIC_ENABLE_LEGACY_CALLS==="true";
   const unavailable = useCallback(() => setFallback(true), []);
   const lips = useCallback(() => session.current?.frame() ?? silent, []);
   useEffect(() => { reply.current = onMessage; }, [onMessage]);
@@ -115,7 +115,7 @@ function Stage({agent, avatar, voiceId, enabled, busy, onMessage, onState}: Prop
       </label>
     </div>
     <p className="voice-description" role={message ? 'alert' : undefined}>
-      {message || (!enabled ? 'Text mode. Voice requires a live workspace with ElevenLabs access.'
+      {message || (!available ? 'Listen to completed reports in Command Center.' : !enabled ? 'Text mode. Voice requires a live workspace with ElevenLabs access.'
         : !voiceId ? 'Text mode. Assign a voice in the agent profile to enable calls.'
         : active ? (muted ? 'Microphone muted.' : 'Speak to interrupt. End the call to stop the microphone.')
         : 'Starting voice sends audio and replies to ElevenLabs. Transcripts are saved in chat. Up to 5 minutes per call.')}

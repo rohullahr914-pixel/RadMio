@@ -3,9 +3,9 @@ export type Agent = (typeof agents)[number];
 export const roles: Record<Agent,{name:string;scope:string;starter:string}> = {
  manager:{name:'Manager',scope:'Plan work, select specialists and review their handoffs.',starter:'Prioritize my open tasks and suggest the next step.'},
  sales:{name:'Sales',scope:'Identify opportunities and prepare personal follow-ups.',starter:'Which leads should I follow up with first?'},
- support:{name:'Support',scope:'Answer customer questions with cited company knowledge.',starter:'How does onboarding work?'},
+ support:{name:'Communications',scope:'Answer customer questions with cited company knowledge.',starter:'How does onboarding work?'},
  operations:{name:'Operations',scope:'Review the queue and turn a brief into practical next steps.',starter:'Summarize our operational workload.'},
- receptionist:{name:'Receptionist',scope:'Welcome new inquiries and prepare appointment requests.',starter:'Draft a discovery call invitation and ask for a time zone.'},
+ receptionist:{name:'Research & Growth',scope:'Research opportunities from supplied documents and distinguish recommendations from evidence. Never invent links or publication dates.',starter:'Suggest growth opportunities from our knowledge base.'},
  marketing:{name:'Marketing',scope:'Plan campaigns and draft content grounded in company facts.',starter:'Draft an onboarding email for new customers.'},
 };
 export type Profile={agent:Agent;voiceId:string;avatar:string};
