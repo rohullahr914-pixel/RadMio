@@ -1,4 +1,5 @@
 import {NextRequest} from 'next/server';
+import {checkOutput} from '../../../lib/gateway'
 import {z} from 'zod';
 import {db} from '../../../lib/db';
 import {actor, failure,limit,requireRole,RequestError} from '../../../lib/beta-access';
@@ -68,11 +69,24 @@ export async function POST(req:NextRequest){
   if(b.channel==='voice'&&(demo||!process.env.ELEVENLABS_API_KEY))throw new RequestError('Voice is not configured.',403);
   const {question,channel,requestId,agent}=b;
   const existing=await db.turn.findFirst({where:{tenantId,userId,requestId,expiresAt:{gt:new Date()}}});
-  if(existing)return Response.json({turn:existing},safe);
+  if(existing){
+   if(existing.agent!==agent||existing.channel!==channel||existing.question!==question||(JSON.parse(existing.detail).customer??null)!==(b.customer??null))
+    throw new RequestError('Request ID already used for a different conversation.',409)
+   return Response.json({turn:existing},safe)
+  }
   await limit('talk:'+tenantId,16);
+  // Reserve before spending provider tokens. Ambiguous failures cannot be retried under the same ID.
+  const key='turn:'+userId+':'+requestId
+  try{
+   await db.job.create({data:{tenantId,key,kind:'turnClaim',status:'reserved',dueAt:days(b.days),payload:'{}'}})
+  }catch(e){
+   if(e&&typeof e==='object'&&'code' in e&&e.code==='P2002')
+    throw new RequestError('This request has already been claimed. Refresh the conversation.',409)
+   throw e
+  }
   const output=await orchestrate({tenantId,userId,agent,demo,customer:b.customer,question,voice:channel==='voice',signal:req.signal});
   if(req.signal.aborted)throw new RequestError('Conversation interrupted.',409);
-  const [turn]=await db.$transaction([db.turn.create({data:{tenantId,userId,requestId,agent,channel,question,...output,expiresAt:days(b.days)}}),audit('Agent conversation · '+agent)]);
+  const [turn]=await db.$transaction([db.turn.create({data:{tenantId,userId,requestId,agent,channel,question,...output,expiresAt:days(b.days)}}),audit('Agent conversation · '+agent),db.job.update({where:{tenantId_key:{tenantId,key}},data:{status:'completed'}})]);
   return Response.json({turn},safe);
  }
  if(b.action==='clear'){
@@ -84,6 +98,7 @@ export async function POST(req:NextRequest){
   const {agent,voiceId,avatar}=b;
   await db.$transaction([db.agentProfile.upsert({where:{tenantId_agent:{tenantId,agent}},update:{voiceId,avatar},create:{tenantId,agent,voiceId,avatar}}),audit('Updated profile · '+agent)]);
  }else if(b.action==='remember'){
+  checkOutput(b.note)
   if(await db.memory.count({where:{tenantId,expiresAt:{gt:new Date()}}})>=150)throw new RequestError('Remove an old note before adding another.');
   await db.$transaction([db.memory.create({data:{tenantId,customer:b.customer,note:b.note,expiresAt:days(b.days)}}),audit('Shared memory added')]);
  }else if(b.action==='create'){

@@ -20,6 +20,7 @@ export async function GET(req: Request) {
   }
   await Promise.all([runNext(),work(),publish()]);
   await db.session.deleteMany({where:{expiresAt:{lte:new Date()}}});
+  await db.job.deleteMany({where:{kind:'turnClaim',dueAt:{lte:new Date()}}})
   await db.memory.deleteMany({where:{expiresAt:{lte:new Date()}}});
   await db.turn.deleteMany({where:{expiresAt:{lte:new Date()}}});
   await db.rateBucket.deleteMany({where:{expiresAt:{lt:new Date()}}});
