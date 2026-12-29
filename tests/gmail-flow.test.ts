@@ -66,7 +66,7 @@ test('Gmail contract, retry recovery and single approved send against local SQLi
   await assert.rejects(sendApproved(id,draft.id,'fixture-reviewer'),/expired or changed/)
   const info=JSON.parse(draft.meta),expires=Date.now()+60000,reviewerId='fixture-reviewer'
   const target=await db.job.findFirstOrThrow({where:{tenantId:id,id:info.jobId}})
-  await db.record.update({where:{id:draft.id},data:{meta:JSON.stringify({...info,expires,reviewerId,binding:binding(id,draft.id,draft.body,target.payload,reviewerId,expires)})}})
+  await db.record.update({where:{id:draft.id},data:{status:'approved',meta:JSON.stringify({...info,expires,reviewerId,binding:binding(id,draft.id,draft.body,target.payload,reviewerId,expires)})}})
   const concurrent=await Promise.allSettled([sendApproved(id,draft.id,'fixture-reviewer'),sendApproved(id,draft.id,'fixture-reviewer')]);
   assert.equal(concurrent.filter(r=>r.status==='fulfilled').length,1);
   assert.equal(sends,1);

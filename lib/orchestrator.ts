@@ -72,7 +72,7 @@ export async function orchestrate(ctx:Context){
   await authorize(tenantId,agent,agent==='manager'?'delegate':toolFor[agent],userId);
   const history=userId?await db.turn.findMany({where:{tenantId,userId,agent,expiresAt:{gt:new Date()}},select:{question:true,answer:true,detail:true},orderBy:{createdAt:'desc'},take:10}):[];
   const turns=history.filter(t=>(JSON.parse(t.detail).customer||'')===(customer||'')).slice(0,5).reverse().map(t=>({question:t.question.slice(0,600),answer:t.answer.slice(0,700)}));
-  const memory=customer&&['sales','support','manager'].includes(agent)?await memoryContext(tenantId,customer):[];
+  const memory=await memoryContext(tenantId,['sales','support'].includes(agent)?customer:undefined);
   const shared={business:ctx.business,question,turns,customer,memory,requestedAgent:roles[agent].name};
   const introduction=/\b(introduce yourself|who are you|what can you do)\b|خودت را معرفی|تو کی هستی/i.test(question);
   const steps=agent==='manager'?(demo?localPlan(question):await json('manager','delegate','Delegate the question to one or at most two specialists. Pipeline is sales-only. Workload is operations-only. All other agents use knowledge. Return JSON {"steps":[{"agent":"sales|support|operations|receptionist|marketing","tool":"knowledge|pipeline|workload","brief":"one short task"}]}. Use one exact allowed value per field. The last specialist will synthesize the answer. Use receptionist for growth research. Use knowledge for company facts, pipeline for leads, workload for team metrics.',{question,turns},plan)).steps:[{agent,tool:toolFor[agent],brief:question.slice(0,500)}];
@@ -83,14 +83,14 @@ export async function orchestrate(ctx:Context){
    active=item.agent;
    ctx.progress?.(active);
    const method:Tool=item.tool;
-   const extra=method==='workload'?{totals:await workload(tenantId),tasks:await db.record.findMany({where:{tenantId,kind:'task',status:'open'},take:10,orderBy:{createdAt:'desc'},select:{title:true}})}:
+   const extra=method==='workload'?{totals:await workload(tenantId),tasks:agent==='manager'?[]:await db.record.findMany({where:{tenantId,kind:'task',status:'open'},take:10,orderBy:{createdAt:'desc'},select:{title:true}})}:
    method==='pipeline'?{leads:(await db.record.findMany({where:{tenantId,kind:'lead',...(customer?{title:customer}:{status:{notIn:['won','lost']}})},take:20,orderBy:{createdAt:'desc'}})).map(l=>({email:demo?l.title:"customer",stage:l.status,score:JSON.parse(l.meta).score??null}))}:{};
    let output:z.infer<typeof result>;
    if(demo){
     const totals=extra.totals,lead=extra.leads?.[0];
     output={answer:totals?'Open tasks: '+totals.open+'. Pending approvals: '+totals.pending+'. Completed tasks: '+totals.completed+'.':method==='pipeline'?(lead?'Review the next step with '+lead.email+' ('+lead.stage+').':'Add an inquiry to start your pipeline.'):sources[0]?.body.slice(0,850)||'No matching workspace source. A team member should review this request.',citations:method==='knowledge'&&sources.length?[sources[0].id]:[]};
    }else{
-    output=await json(active,method,'You are the '+roles[active].name+' specialist. '+roles[active].scope+' Reply in the language of the original question. Combine prior specialist findings. Use only supplied evidence for company facts. Cite exact source IDs. Ask for missing information instead of guessing. Keep internal memory and customer histories out of customer-facing drafts. Use plain text. Return JSON {"answer":"...","citations":["source ID"]}. Empty array for creative or operational answers without sources. '+(voice?'Spoken answer under 500 characters.':'Stay under 2500 characters.'),{...shared,memory:active==='sales'||active==='support'?memory:[],sources,...extra,task:item.brief,handoffs:handoffs.filter(h=>h.agent===active)},result);
+    output=await json(active,method,'You are the '+roles[active].name+' specialist. '+roles[active].scope+' Reply in the language of the original question. Combine prior specialist findings. Use only supplied evidence for company facts. Cite exact source IDs. Ask for missing information instead of guessing. Keep internal memory and customer histories out of customer-facing drafts. Use plain text. Return JSON {"answer":"...","citations":["source ID"]}. Empty array for creative or operational answers without sources. '+(voice?'Spoken answer under 500 characters.':'Stay under 2500 characters.'),{...shared,memory:active==='sales'||active==='support'?memory:{notes:memory.notes},sources,...extra,task:item.brief,handoffs:handoffs.filter(h=>h.agent===active||(!customer&&h.agent==='operations'&&h.tool==='workload'&&active==='marketing'))},result);
    }
    if(output.citations.some(id=>!sources.some(s=>s.id===id)))throw new RequestError('An agent cited an unknown document. Please refine the question.',502);
    if(introduction&&!output.citations.length){output.answer=sources[0].body;output.citations=['agent-profile'];}

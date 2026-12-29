@@ -37,3 +37,23 @@ test('approval changes with body, destination, actor, expiry and organization',(
  }
  assert.notEqual(binding('org','id','body','recipient','actor',8),original)
 })
+
+import {sealConnector,openConnector} from '../lib/connectors'
+test('wrapped keys rotate with a bounded previous-key window',()=>{
+ const old=process.env.CONNECTOR_TOKEN_KEY,prev=process.env.CONNECTOR_PREVIOUS_KEY
+ try{
+ process.env.CONNECTOR_TOKEN_KEY=randomBytes(32).toString('hex')
+ const sealed=sealConnector({test:true},'tenant','bot')
+ process.env.CONNECTOR_PREVIOUS_KEY=process.env.CONNECTOR_TOKEN_KEY
+ process.env.CONNECTOR_TOKEN_KEY=randomBytes(32).toString('hex')
+ assert.deepEqual(openConnector(sealed,'tenant','bot'),{test:true})
+ const rewrapped=sealConnector(openConnector(sealed,'tenant','bot'),'tenant','bot')
+ delete process.env.CONNECTOR_PREVIOUS_KEY
+ assert.throws(()=>openConnector(sealed,'tenant','bot'))
+ assert.deepEqual(openConnector(rewrapped,'tenant','bot'),{test:true})
+ assert.throws(()=>openConnector(rewrapped,'another','bot'))
+ }finally{
+ if(old)process.env.CONNECTOR_TOKEN_KEY=old;else delete process.env.CONNECTOR_TOKEN_KEY
+ if(prev)process.env.CONNECTOR_PREVIOUS_KEY=prev;else delete process.env.CONNECTOR_PREVIOUS_KEY
+ }
+})

@@ -19,6 +19,7 @@ export async function GET(req: Request) {
     catch {await db.record.create({data:{tenantId:selected.tenantId,kind:'audit',title:'Mailbox sync failed',body:'Check Gmail under Integrations.'}});}
   }
   await Promise.all([runNext(),work(),publish()]);
+  await db.session.deleteMany({where:{expiresAt:{lte:new Date()}}});
   await db.memory.deleteMany({where:{expiresAt:{lte:new Date()}}});
   await db.turn.deleteMany({where:{expiresAt:{lte:new Date()}}});
   await db.rateBucket.deleteMany({where:{expiresAt:{lt:new Date()}}});

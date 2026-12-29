@@ -26,20 +26,45 @@ function key() {
   if (!encrypted()) throw new RequestError('Configure the server credential key before linking.',503);
   return Buffer.from(process.env.CONNECTOR_TOKEN_KEY!, 'hex');
 }
-export function sealConnector(value:unknown, tenantId:string, purpose:string) {
-  const iv=randomBytes(12);
-  const cipher=createCipheriv('aes-256-gcm',key(),iv);
-  cipher.setAAD(Buffer.from(JSON.stringify(['connectors-v1',tenantId,purpose])));
-  return Buffer.concat([iv,cipher.update(JSON.stringify(value)),cipher.final(),cipher.getAuthTag()]).toString('base64url');
+function sealBytes(data:Buffer,secret:Buffer,context:Buffer){
+ const iv=randomBytes(12)
+ const cipher=createCipheriv('aes-256-gcm',secret,iv)
+ cipher.setAAD(context)
+ return Buffer.concat([iv,cipher.update(data),cipher.final(),cipher.getAuthTag()]).toString('base64url')
 }
-export function openConnector<T>(sealed:string, tenantId:string, purpose:string) {
-  try {
-    const bytes=Buffer.from(sealed,'base64url');
-    const cipher=createDecipheriv('aes-256-gcm',key(),bytes.subarray(0,12));
-    cipher.setAAD(Buffer.from(JSON.stringify(['connectors-v1',tenantId,purpose])));
-    cipher.setAuthTag(bytes.subarray(-16));
-    return JSON.parse(Buffer.concat([cipher.update(bytes.subarray(12,-16)),cipher.final()]).toString()) as T;
-  } catch { throw new RequestError('Cannot read encrypted connector data. Check the deployment key.',503); }
+function readBytes(value:string,secret:Buffer,context:Buffer){
+ const bytes=Buffer.from(value,'base64url')
+ const decipher=createDecipheriv('aes-256-gcm',secret,bytes.subarray(0,12))
+ decipher.setAAD(context)
+ decipher.setAuthTag(bytes.subarray(-16))
+ return Buffer.concat([decipher.update(bytes.subarray(12,-16)),decipher.final()])
+}
+export function sealConnector(value:unknown,tenantId:string,purpose:string){
+ const dataKey=randomBytes(32)
+ const aad=Buffer.from(JSON.stringify(['connectors-v2',tenantId,purpose]))
+ try{
+  return ['v2',sealBytes(dataKey,key(),aad),sealBytes(Buffer.from(JSON.stringify(value)),dataKey,aad)].join('.')
+ }finally{dataKey.fill(0)}
+}
+export function openConnector<T>(sealed:string,tenantId:string,purpose:string):T{
+ const previous=process.env.CONNECTOR_PREVIOUS_KEY
+ const keys=[key()]
+ if(previous&&/^[a-f0-9]{64}$/i.test(previous))keys.push(Buffer.from(previous,'hex'))
+ for(const master of keys){
+  try{
+   if(!sealed.startsWith('v2.')){
+    const context=Buffer.from(JSON.stringify(['connectors-v1',tenantId,purpose]))
+    return JSON.parse(readBytes(sealed,master,context).toString())
+   }
+   const parts=sealed.split('.')
+   if(parts.length!==3)break
+   const aad=Buffer.from(JSON.stringify(['connectors-v2',tenantId,purpose]))
+   const dataKey=readBytes(parts[1],master,aad)
+   try{return JSON.parse(readBytes(parts[2],dataKey,aad).toString())}
+   finally{dataKey.fill(0)}
+  }catch{continue}
+ }
+ throw new RequestError('Cannot read encrypted connector data. Check the deployment key.',503)
 }
 
 export function requireLive(user:User) {

@@ -1,3 +1,4 @@
+import {suspicious} from '../../../lib/gateway'
 import {sessionId} from '../../../lib/security'
 import {triggerEvent} from '../../../lib/automation';
 import { NextRequest, NextResponse } from 'next/server';
@@ -37,9 +38,10 @@ export async function POST(req:NextRequest) {
  if(!meta.inquiryId||(meta.delivery&&meta.delivery!=='simulation'))throw new RequestError('Review Gmail replies in the beta approval queue.');
  await tx.record.updateMany({where:{id:meta.inquiryId,tenantId,kind:'inquiry'},data:{status:b.action==='approve'?'demo delivered':'rejected'}});
  }else throw Error('Invalid transition');
- await tx.record.create({data:{tenantId,kind:'audit',title:b.action,body:`${s.user.email} reviewed ${r.title}`,meta:JSON.stringify({recordId:r.id})}});
+ await tx.record.create({data:{tenantId,kind:'audit',title:b.action,body:s.user.id,meta:JSON.stringify({recordId:r.id})}});
  });
  }else if(b.action==='knowledge'||b.action==='task') {
+ if(b.action==='knowledge'&&suspicious([b.title,b.body].join(' ')))throw new RequestError('Review unsafe knowledge input.',422);
  if(!b.title?.trim()||!b.body?.trim())throw Error('Title and content required');
  await db.$transaction([db.record.create({data:{tenantId,kind:b.action,title:b.title,body:b.body,status:b.action==='task'?'open':'active'}}),db.record.create({data:{tenantId,kind:'audit',title:`Created ${b.action}`,body:b.title}})]);
  }else {
