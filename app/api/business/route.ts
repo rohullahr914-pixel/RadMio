@@ -177,7 +177,9 @@ export async function POST(req: NextRequest) {
       });
       const facts = items.map((i) => ({
         kind: i.kind,
-        ...JSON.parse(i.payload),
+        ...(i.kind==='order'
+          ? (({sku,quantity,cents})=>({sku,quantity,cents}))(JSON.parse(i.payload))
+          : JSON.parse(i.payload)),
       }));
       let evidence: { url: string; title: string; content: string }[] = [];
       if (b.agent === "receptionist") {

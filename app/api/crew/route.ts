@@ -6,7 +6,7 @@ import {actor, failure,limit,requireRole,RequestError} from '../../../lib/beta-a
 import {sameOrigin} from '../../../lib/security';
 import {agentId,avatarSchema,avatars,voiceIdSchema,profiles,days} from '../../../lib/crew';
 import {orchestrate} from '../../../lib/orchestrator';
-import {aiConfig} from '../../../lib/ai';
+
 import {triggers,recipes} from '../../../lib/roster';
 import {nextOccurrence,schedule,work,queueManual} from '../../../lib/automation';
 import {metrics} from '../../../lib/metrics';
@@ -50,7 +50,7 @@ export async function GET(req:NextRequest){
  profiles(tenantId),db.turn.findMany({where:{tenantId,userId:user.id,agent,expiresAt:expiry},orderBy:{createdAt:'desc'},take:40,select:{id:true,channel:true,question:true,answer:true,detail:true,createdAt:true,expiresAt:true}}),
  db.memory.findMany({where:{tenantId,expiresAt:expiry},orderBy:{createdAt:'desc'},take:150})
  ]);
- return Response.json({role,team,avatars:avatars(),history:history.reverse(),memories,voice:!!process.env.ELEVENLABS_API_KEY?.trim()&&user.tenant.mode==='live'&&!!aiConfig().key},safe);
+ return Response.json({role,team,avatars:avatars(),history:history.reverse(),memories,voice:false},safe);
  }catch(e){return failure(e)}
 }
 export async function POST(req:NextRequest){
@@ -66,7 +66,7 @@ export async function POST(req:NextRequest){
  const audit=(title:string)=>db.record.create({data:{tenantId,kind:'audit',title,body:userId}});
  if(b.action==='talk'){
   const demo=user.tenant.mode==='demo';
-  if(b.channel==='voice'&&(demo||!process.env.ELEVENLABS_API_KEY))throw new RequestError('Voice is not configured.',403);
+  if(b.channel==='voice')throw new RequestError('Only completed reports can be narrated.',403);
   const {question,channel,requestId,agent}=b;
   const existing=await db.turn.findFirst({where:{tenantId,userId,requestId,expiresAt:{gt:new Date()}}});
   if(existing){
@@ -84,7 +84,7 @@ export async function POST(req:NextRequest){
     throw new RequestError('This request has already been claimed. Refresh the conversation.',409)
    throw e
   }
-  const output=await orchestrate({tenantId,userId,agent,demo,customer:b.customer,question,voice:channel==='voice',signal:req.signal});
+  const output=await orchestrate({tenantId,userId,agent,demo,customer:b.customer,question,voice:false,signal:req.signal});
   if(req.signal.aborted)throw new RequestError('Conversation interrupted.',409);
   const [turn]=await db.$transaction([db.turn.create({data:{tenantId,userId,requestId,agent,channel,question,...output,expiresAt:days(b.days)}}),audit('Agent conversation · '+agent),db.job.update({where:{tenantId_key:{tenantId,key}},data:{status:'completed'}})]);
   return Response.json({turn},safe);

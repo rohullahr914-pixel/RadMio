@@ -23,5 +23,20 @@ sale.quote=false;sale.key=crypto.randomUUID()
 await call(a,sale);await call(a,sale,409)
 assert.equal((await stock()).stock,'2')
 assert.equal((await call(a)).rows[0].cents,410)
+await call(a,{action:'report',key:crypto.randomUUID(),agent:'marketing',question:'Prepare a campaign'})
+const report=(await call(a)).rows.find((r:{kind:string})=>r.kind==='report')
+assert(!JSON.stringify(report.facts).includes(sale.email),'marketing snapshot included customer identity')
+for(const kind of ['post','website']){
+ const key=crypto.randomUUID(),data={action:'save',name:'QA project',text:'Synthetic brief',kind,key}
+ await call(a,data)
+ await call(a,data,409)
+ const row=(await call(a)).rows.find((r:{kind:string})=>r.kind===kind)
+ assert.equal(row.text,data.text)
+ if(kind==='post'){
+ assert.equal(row.status,'pending')
+ await call(a,{action:'approve',reject:false,id:row.id})
+ await call(a,{action:'schedule',account:'1',platform:'facebook',date:new Date().toISOString(),id:row.id},403)
+ }
+}
 assert.equal((await call(b)).rows.length,0)
 })

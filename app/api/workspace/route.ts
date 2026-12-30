@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { aiConfig } from '../../../lib/ai';
 import { limit, requireRole, RequestError } from '../../../lib/beta-access';
 export async function GET(req:NextRequest) {
- const s=await session(req);if(!s)return NextResponse.json({error:'Sign in required'},{status:401});
+ const s=await session(req);if(!s&&req.nextUrl.searchParams.get('optional')==='1')return NextResponse.json(null,{headers:{'Cache-Control':'private,no-store'}});if(!s)return NextResponse.json({error:'Sign in required'},{status:401});
  const [tenant,records]=await Promise.all([db.tenant.findUnique({where:{id:s.user.tenantId},select:{name:true,mode:true}}),db.record.findMany({where:{tenantId:s.user.tenantId,kind:{in:['document','knowledge','audit','approval','lead','inquiry','task']}},orderBy:{createdAt:'desc'},take:1000})]);
  return NextResponse.json({tenant,records,role:s.user.role,provider:tenant?.mode==='demo'?'Demo · deterministic':aiConfig().key?`${aiConfig().name} · live AI`:'AI not configured',model:aiConfig().model,aiConfigured:tenant?.mode==='live'&&!!aiConfig().key,demo:process.env.DEMO_MODE==='true'},{headers:{'Cache-Control':'no-store'}});
 }

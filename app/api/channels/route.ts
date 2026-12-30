@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
         token: z.string().optional(),
         account: z.string().optional(),
       })
-      .safeParse(await req.json());
+      .safeParse(await req.json().catch(()=>null));
     if (!input.success) throw new RequestError("Invalid channel settings.");
     const { channel, action, token, account } = input.data;
     const key = "channel:" + channel;

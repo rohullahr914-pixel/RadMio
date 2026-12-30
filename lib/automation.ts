@@ -47,7 +47,7 @@ async function prepare(rule:Automation,demo:boolean,email?:string){
  }
  if(recipe==='briefing'||recipe==='spoken'){
   const s=await workload(tenantId);
-  return {body:[recipe==='spoken'?'Operations summary':brief,'Inquiries: '+s.inquiries,'Leads: '+s.leads,'Approved Gmail replies sent: '+s.replies,'Awaiting review: '+s.pending,'Tasks: '+s.completed+' complete, '+s.open+' open.'].join('\n'),detail:'{}'};
+  return {body:[recipe==='spoken'?'Operations summary':brief,'Inquiries: '+s.inquiries,'Leads: '+s.leads,'Replies marked sent: '+s.replies,'Awaiting review: '+s.pending,'Tasks: '+s.completed+' complete, '+s.open+' open.'].join('\n'),detail:'{}'};
  }
  if(recipe==='task')return {body:brief,detail:'{}'};
  const follow=recipe==='followUp';

@@ -88,7 +88,9 @@ test('persistent scheduling, manager handoff with memory, external review and si
  await db.automation.create({data:{tenantId,name:'Daily report',trigger:'daily',recipe:'briefing',brief:'Progress',nextAt:start}});
  await Promise.all([schedule(tenantId),schedule(tenantId)]);
  assert.equal(await db.job.count({where}),1);
+ await db.record.create({data:{tenantId,kind:'approval',status:'sent',title:'fixture',body:'reply',meta:JSON.stringify({delivery:'telegram'})}})
  await Promise.all([work(tenantId),work(tenantId)]);
+ assert.match((await db.record.findFirstOrThrow({where:{tenantId,kind:'notification'}})).body,/Replies marked sent: 1/)
  assert.equal(await db.record.count({where:{tenantId,kind:'notification'}}),1);
  await db.memory.create({data:{tenantId,note:'Prefer concise answers',expiresAt:new Date(Date.now()+86400000)}});
  process.env.AI_API_KEY=randomUUID();
