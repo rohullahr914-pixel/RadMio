@@ -1,0 +1,65 @@
+name: Isolated QA
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: radmio_disposable
+          POSTGRES_PASSWORD: ci-only-${{ github.run_id }}
+        ports:
+          - 55439:5432
+        options: --health-cmd="pg_isready -U postgres" --health-interval=5s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm install --prefix "$RUNNER_TEMP/driver" --ignore-scripts pg@8.23.1
+      - run: NODE_PATH="$RUNNER_TEMP/driver/node_modules" npm run test:rls
+        env:
+          RADMIO_TEST_PG: local
+          PGPASSWORD: ci-only-${{ github.run_id }}
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: file:./ci.db
+      DEMO_MODE: "true"
+      TEST_URL: http://127.0.0.1:3015
+      TEST_LOCAL_RC: "true"
+      TEST_LOCAL_GMAIL: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run db:setup
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run test:postgres && npm run test:rls
+      - run: npm run build
+      - name: Exercise API and browser journeys
+        run: |
+          npm start -- -p 3015 &
+          trap 'kill $! || true' EXIT
+          curl --retry 30 --retry-delay 2 --retry-connrefused -fsS "$TEST_URL" -o /dev/null
+          npm test
+          CHROME_PATH="$(command -v google-chrome)" node scripts/audit-ui.mjs
+          npm run test:voice
