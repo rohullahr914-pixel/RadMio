@@ -1,0 +1,752 @@
+{
+  "date": "2026-12-30",
+  "base": "b0a7cd8",
+  "tests": [
+    "ok 1 - Groq configuration, server request, and sanitized failures",
+    "ok 2 - anonymous API contracts across all 22 method and route pairs",
+    "ok 3 - login, malformed requests, session rotation, expiry and logout",
+    "ok 4 - bad archives, malformed JSON and unsupported uploads are rejected",
+    "ok 5 - database-backed limit rejects excess attempts and isolates keys",
+    "ok 6 - six demo roles persist distinct conversations and return structured results",
+    "ok 7 - registration validation explains password rules and normalizes email",
+    "ok 8 - auth errors distinguish duplicate accounts from storage failure without exposing details",
+    "ok 9 - knowledge ingestion retains CSV field context and semantic ranking works",
+    "ok 10 - Gmail replies preserve threading and encode untrusted subjects and body",
+    "ok 11 - beta supports persistent runs, document search, review, invitations, and role boundaries",
+    "ok 12 - Business approvals, tenant isolation, stock, quotes and duplicate prevention",
+    "ok 13 - workflow, tenant isolation, approval, task and origin controls",
+    "ok 14 - Gmail contract, retry recovery and single approved send against local SQLite",
+    "ok 15 - JSON indexing and offline OCR boundary",
+    "ok 16 - signed WhatsApp inbound is tenant bound, deduplicated and enters inventory and CRM workflow",
+    "ok 17 - public post requires approval, claims once and stores provider receipt",
+    "ok 18 - news watch requires live evidence and sends only the supplied query",
+    "ok 19 - all three local avatars are self-contained with expression and speech rigs",
+    "ok 20 - streaming audio, VAD and visual timing follow playback across chunk boundaries",
+    "ok 21 - private site destinations, redirects via URL and invisible instructions are rejected",
+    "ok 22 - credential encryption is bound to tenant and purpose",
+    "ok 23 - Calendar conflict check, Meta receipt, webhook signing and pinned MCP contract",
+    "ok 24 - persistent scheduling, manager handoff with memory, external review and single execution",
+    "ok 25 - passwords use random salts and verify safely",
+    "ok 26 - retrieval returns only relevant supplied sources",
+    "ok 27 - v0.3 chat, document ACLs, profiles, retention, tenant isolation, events, analytics and demo boundaries",
+    "ok 28 - legacy scrypt is readable but a session digest is not a bearer token",
+    "ok 29 - strict agent policy denies privilege changes, arbitrary fields and cross-role tools",
+    "ok 30 - sensitive context and untrusted instructions are filtered",
+    "ok 31 - approval changes with body, destination, actor, expiry and organization",
+    "ok 32 - wrapped keys rotate with a bounded previous-key window",
+    "# tests 32",
+    "# pass 32",
+    "# fail 0",
+    "# cancelled 0",
+    "# skipped 0"
+  ],
+  "ui": {
+    "results": [
+      {
+        "width": 1440,
+        "view": "Overview",
+        "overflow": 0,
+        "buttons": 17,
+        "forms": 0,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "AI Workforce",
+        "overflow": 0,
+        "buttons": 13,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Command Center",
+        "overflow": 0,
+        "buttons": 7,
+        "forms": 2,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Inbox",
+        "overflow": 0,
+        "buttons": 9,
+        "forms": 2,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "CRM",
+        "overflow": 0,
+        "buttons": 6,
+        "forms": 2,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Knowledge Base",
+        "overflow": 0,
+        "buttons": 8,
+        "forms": 5,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Tasks",
+        "overflow": 0,
+        "buttons": 7,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Products & Inventory",
+        "overflow": 0,
+        "buttons": 8,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Orders",
+        "overflow": 0,
+        "buttons": 8,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Employees",
+        "overflow": 0,
+        "buttons": 7,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Social Media Studio",
+        "overflow": 0,
+        "buttons": 8,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Website Studio",
+        "overflow": 0,
+        "buttons": 10,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Research & Growth",
+        "overflow": 0,
+        "buttons": 7,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Workflows",
+        "overflow": 0,
+        "buttons": 7,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Approvals",
+        "overflow": 0,
+        "buttons": 10,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Analytics",
+        "overflow": 0,
+        "buttons": 8,
+        "forms": 2,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Audit Logs",
+        "overflow": 0,
+        "buttons": 8,
+        "forms": 2,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Integrations",
+        "overflow": 0,
+        "buttons": 17,
+        "forms": 2,
+        "alerts": 0
+      },
+      {
+        "width": 1440,
+        "view": "Settings",
+        "overflow": 0,
+        "buttons": 8,
+        "forms": 2,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Overview",
+        "overflow": 0,
+        "buttons": 17,
+        "forms": 0,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "AI Workforce",
+        "overflow": 0,
+        "buttons": 13,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Command Center",
+        "overflow": 0,
+        "buttons": 7,
+        "forms": 2,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Inbox",
+        "overflow": 0,
+        "buttons": 11,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "CRM",
+        "overflow": 0,
+        "buttons": 8,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Knowledge Base",
+        "overflow": 0,
+        "buttons": 10,
+        "forms": 6,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Tasks",
+        "overflow": 0,
+        "buttons": 9,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Products & Inventory",
+        "overflow": 0,
+        "buttons": 10,
+        "forms": 5,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Orders",
+        "overflow": 0,
+        "buttons": 10,
+        "forms": 5,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Employees",
+        "overflow": 0,
+        "buttons": 9,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Social Media Studio",
+        "overflow": 0,
+        "buttons": 10,
+        "forms": 5,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Website Studio",
+        "overflow": 0,
+        "buttons": 12,
+        "forms": 5,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Research & Growth",
+        "overflow": 0,
+        "buttons": 9,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Workflows",
+        "overflow": 0,
+        "buttons": 9,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Approvals",
+        "overflow": 0,
+        "buttons": 12,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Analytics",
+        "overflow": 0,
+        "buttons": 11,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Audit Logs",
+        "overflow": 0,
+        "buttons": 11,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Integrations",
+        "overflow": 0,
+        "buttons": 20,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 820,
+        "view": "Settings",
+        "overflow": 0,
+        "buttons": 11,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Overview",
+        "overflow": 0,
+        "buttons": 17,
+        "forms": 0,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "AI Workforce",
+        "overflow": 0,
+        "buttons": 13,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Command Center",
+        "overflow": 0,
+        "buttons": 7,
+        "forms": 2,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Inbox",
+        "overflow": 0,
+        "buttons": 11,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "CRM",
+        "overflow": 0,
+        "buttons": 8,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Knowledge Base",
+        "overflow": 0,
+        "buttons": 10,
+        "forms": 6,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Tasks",
+        "overflow": 0,
+        "buttons": 9,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Products & Inventory",
+        "overflow": 0,
+        "buttons": 10,
+        "forms": 5,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Orders",
+        "overflow": 0,
+        "buttons": 10,
+        "forms": 5,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Employees",
+        "overflow": 0,
+        "buttons": 9,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Social Media Studio",
+        "overflow": 0,
+        "buttons": 10,
+        "forms": 5,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Website Studio",
+        "overflow": 0,
+        "buttons": 12,
+        "forms": 5,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Research & Growth",
+        "overflow": 0,
+        "buttons": 9,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Workflows",
+        "overflow": 0,
+        "buttons": 9,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Approvals",
+        "overflow": 0,
+        "buttons": 12,
+        "forms": 4,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Analytics",
+        "overflow": 0,
+        "buttons": 11,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Audit Logs",
+        "overflow": 0,
+        "buttons": 11,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Integrations",
+        "overflow": 0,
+        "buttons": 20,
+        "forms": 3,
+        "alerts": 0
+      },
+      {
+        "width": 390,
+        "view": "Settings",
+        "overflow": 0,
+        "buttons": 11,
+        "forms": 3,
+        "alerts": 0
+      }
+    ],
+    "issues": []
+  },
+  "uploads": [
+    "Upload sample.txt 200",
+    "Upload v02-test.pdf 200",
+    "Upload v02-test.docx 200",
+    "Upload qa.xlsx 200"
+  ],
+  "liveAgentResponses": [
+    {
+      "agent": "manager",
+      "ms": 6809,
+      "characters": 111
+    },
+    {
+      "agent": "sales",
+      "ms": 1333,
+      "characters": 85
+    },
+    {
+      "agent": "marketing",
+      "ms": 375,
+      "characters": 112
+    },
+    {
+      "agent": "receptionist",
+      "ms": 1838,
+      "characters": 158
+    },
+    {
+      "agent": "operations",
+      "ms": 4798,
+      "characters": 108
+    },
+    {
+      "agent": "support",
+      "ms": 755,
+      "characters": 90
+    }
+  ],
+  "audio": "audio bytes 443915 cache match true",
+  "load": {
+    "load": [
+      {
+        "n": 100,
+        "elapsed": 374,
+        "rps": 267,
+        "p50": 326,
+        "p95": 358,
+        "p99": 362,
+        "counts": {
+          "200": 100
+        },
+        "peakRSSMiB": 132,
+        "cpuMs": 828
+      },
+      {
+        "n": 1000,
+        "elapsed": 2666,
+        "rps": 375,
+        "p50": 2350,
+        "p95": 2577,
+        "p99": 2597,
+        "counts": {
+          "200": 1000
+        },
+        "peakRSSMiB": 225,
+        "cpuMs": 6954
+      },
+      {
+        "n": 10,
+        "elapsed": 32,
+        "rps": 313,
+        "p50": 28,
+        "p95": 31,
+        "p99": 31,
+        "counts": {
+          "200": 10
+        },
+        "peakRSSMiB": 225,
+        "cpuMs": 93
+      }
+    ],
+    "extended": [
+      {
+        "n": 100,
+        "elapsed": 445,
+        "rps": 225,
+        "p50": 395,
+        "p95": 423,
+        "p99": 427,
+        "counts": {
+          "200": 100
+        },
+        "peakRSSMiB": 132,
+        "cpuMs": 906
+      },
+      {
+        "n": 1000,
+        "elapsed": 1397,
+        "rps": 716,
+        "p50": 228,
+        "p95": 1302,
+        "p99": 1323,
+        "counts": {
+          "200": 482,
+          "connection-error": 518
+        },
+        "peakRSSMiB": 174,
+        "cpuMs": 3439
+      },
+      {
+        "n": 10000,
+        "elapsed": 4200,
+        "rps": 2381,
+        "p50": 1828,
+        "p95": 3431,
+        "p99": 3961,
+        "counts": {
+          "200": 1487,
+          "connection-error": 8513
+        },
+        "peakRSSMiB": 307,
+        "cpuMs": 10390
+      },
+      {
+        "n": 10,
+        "elapsed": 35,
+        "rps": 285,
+        "p50": 33,
+        "p95": 34,
+        "p99": 34,
+        "counts": {
+          "200": 10
+        },
+        "peakRSSMiB": 306,
+        "cpuMs": 93
+      }
+    ],
+    "paced": [
+      {
+        "n": 100,
+        "maxSockets": 100,
+        "okRps": 281,
+        "elapsed": 356,
+        "rps": 281,
+        "p50": 308,
+        "p95": 335,
+        "p99": 336,
+        "counts": {
+          "200": 100
+        },
+        "peakRSSMiB": 131,
+        "cpuMs": 812
+      },
+      {
+        "n": 1000,
+        "maxSockets": 100,
+        "okRps": 338,
+        "elapsed": 2962,
+        "rps": 338,
+        "p50": 1507,
+        "p95": 2858,
+        "p99": 2916,
+        "counts": {
+          "200": 1000
+        },
+        "peakRSSMiB": 178,
+        "cpuMs": 7438
+      },
+      {
+        "n": 10000,
+        "maxSockets": 100,
+        "okRps": 451,
+        "elapsed": 22187,
+        "rps": 451,
+        "p50": 11575,
+        "p95": 21063,
+        "p99": 21859,
+        "counts": {
+          "200": 10000
+        },
+        "peakRSSMiB": 291,
+        "cpuMs": 66703
+      },
+      {
+        "n": 10,
+        "maxSockets": 100,
+        "okRps": 340,
+        "elapsed": 29,
+        "rps": 340,
+        "p50": 27,
+        "p95": 29,
+        "p99": 29,
+        "counts": {
+          "200": 10
+        },
+        "peakRSSMiB": 289,
+        "cpuMs": 31
+      }
+    ],
+    "recheck": [
+      {
+        "n": 100,
+        "maxSockets": 1000,
+        "okRps": 247,
+        "elapsed": 405,
+        "rps": 247,
+        "p50": 355,
+        "p95": 384,
+        "p99": 388,
+        "counts": {
+          "200": 100
+        },
+        "peakRSSMiB": 132,
+        "cpuMs": 844
+      },
+      {
+        "n": 1000,
+        "maxSockets": 1000,
+        "okRps": 355,
+        "elapsed": 1320,
+        "rps": 758,
+        "p50": 229,
+        "p95": 1222,
+        "p99": 1247,
+        "counts": {
+          "200": 468,
+          "ECONNREFUSED": 532
+        },
+        "peakRSSMiB": 169,
+        "cpuMs": 3531
+      },
+      {
+        "n": 10,
+        "maxSockets": 1000,
+        "okRps": 266,
+        "elapsed": 38,
+        "rps": 266,
+        "p50": 33,
+        "p95": 36,
+        "p99": 36,
+        "counts": {
+          "200": 10
+        },
+        "peakRSSMiB": 169,
+        "cpuMs": 63
+      }
+    ]
+  }
+}
